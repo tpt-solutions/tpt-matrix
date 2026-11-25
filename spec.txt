@@ -1,0 +1,89 @@
+tpt-matrix Design Specification
+1. Executive Summary & Problem Solved
+The Problem: The Rust ecosystem relies heavily on wgpu for GPU interaction. While wgpu is an excellent WebGPU implementation, it is fundamentally designed for web browsers and 3D game rendering. For AI, computer vision (tpt-cv), and physics simulations (tpt-physics), wgpu introduces a massive "bloat tax":
+Supply Chain & License Risk: wgpu pulls in hundreds of transitive dependencies, many of which are dual MIT/Apache-2.0 or rely on complex C-bindings via build.rs scripts. This breaks your goal of a strictly pure-MIT, zero-external-toolchain supply chain.
+Runtime Overhead: It forces runtime shader compilation via naga (WGSL to SPIR-V/MSL), adding megabytes of binary size and startup latency.
+API Mismatch: It forces developers to navigate complex render-pass state machines, depth testing, and browser-security validation, when all they actually need is to push raw float arrays to VRAM and dispatch a compute shader.
+The Solution (tpt-matrix): A strictly MIT-licensed, zero-build-script, compute-first GPU substrate. It strips away the browser baggage and render-state complexity of WebGPU, providing a bare-metal, high-performance abstraction for GPGPU workloads. It is designed to be entirely manageable by a solo maintainer while perfectly feeding the tpt-cobalt (CPU) and tpt-cv/tpt-physics (GPU) pipelines.
+2. Core Design Pillars
+2.1. The "Pure MIT" Chain
+tpt-matrix will be licensed MIT-only (no dual Apache-2.0 licensing).
+Dependency Policy: We will use cargo deny to enforce a strict allowlist. Only MIT is permitted. Any transitive dependency that requires Apache-2.0, GPL, or requires a C-compiler via build.rs is rejected.
+Zero-Build-Script FFI: We will not use bindgen in the CI/CD pipeline. FFI bindings for Vulkan, Metal, and DX12 will be generated locally on your machine, committed directly to the repository as pure Rust .rs files, and the build.rs will be permanently deleted. This guarantees the crate compiles with pure cargo build and zero external C-toolchain requirements.
+2.2. Compute-First, Graphics-Second
+tpt-matrix does not care about drawing triangles to a screen. It cares about moving data and executing parallel math.
+No Render Passes: No depth/stencil buffers, no blend states, no multi-sampling.
+Focus on Compute: The API centers entirely around ComputePipeline, StorageBuffer, and Dispatch commands.
+2.3. Static Shader Pipeline (No naga)
+We will not ship a runtime shader compiler.
+Shaders are written in GLSL/HLSL offline.
+They are compiled to SPIR-V (for Vulkan) and MSL (for Metal) using standard offline tools.
+The compiled binary bytes are embedded directly into the Rust code via include_bytes!.
+Result: Zero runtime compilation overhead, zero naga dependency, instant pipeline creation.
+3. Architecture & Module Breakdown
+The workspace will be kept incredibly flat to minimize solo-maintainer overhead.
+3.1. tpt-matrix-core (The FFI & Hardware Layer)
+Role: The absolute bottom of the stack. Contains the pre-generated, pure-Rust FFI bindings for Vulkan, Metal, and DX12.
+Dependencies: 0 (Only core and std).
+Key Types: Raw C-struct mappings, function pointer loading (e.g., vkGetInstanceProcAddr), and raw OS window handle abstractions.
+3.2. tpt-matrix-device (Resource & Memory Management)
+Role: Manages the GPU context and VRAM.
+Key Features:
+Device & Queue: Initialization of the logical device and compute queues.
+Sub-Allocator: A minimal, pure-Rust block allocator for VRAM. (No external gpu-allocator crate). It maps CPU memory to GPU buffers using zero-copy techniques where the OS allows it.
+Buffers & Textures: Creation of StorageBuffer (for tpt-cv image arrays) and UniformBuffer.
+3.3. tpt-matrix-compute (Pipeline & Execution)
+Role: The execution engine.
+Key Features:
+Pipeline Layout: Binds shader stages to memory buffers.
+Command Recording: A minimal command buffer API. You only need commands for: bind_pipeline, bind_buffer, dispatch (X, Y, Z workgroups), and copy_buffer.
+Synchronization: Minimal Fences and Semaphores to ensure the CPU doesn't overwrite a buffer while the GPU is computing.
+4. What is Explicitly EXCLUDED (Scope Reduction)
+To ensure this is buildable by a solo maintainer, the following are strictly out of scope for v1.0:
+WGSL Parsing: No WGSL support. You will use pre-compiled SPIR-V/MSL.
+Rasterization: No vertex buffers, no fragment shaders, no framebuffers.
+Surface/Swapchain Management: tpt-matrix does not open windows or present frames to a display. (Windowing is handled by tpt-window or the OS-specific crates; tpt-matrix just computes).
+Validation Layers: We will rely on the native driver's debug tools during development, but strip out the thousands of lines of software validation logic that wgpu uses to protect web browsers from crashing.
+5. Integration with the TPT Ecosystem
+tpt-matrix acts as the hardware execution layer for your broader stack:
+tpt-cv (Computer Vision): Passes zero-copy image tensors directly from tpt-math into tpt-matrix storage buffers. Dispatches convolution and edge-detection compute shaders.
+tpt-physics (Simulation): Dispatches millions of particle or rigid-body calculations in parallel via compute shaders, reading the results back into the CPU-side ECS.
+tpt-nova (Game Engine): Eventually, tpt-nova-render will drop its wgpu dependency and use tpt-matrix for all its heavy computational lifting (like Gaussian splat rendering or neural material processing), while using a separate, lightweight rasterization layer for basic UI/geometry if needed.
+6. Implementation Roadmap (Solo Maintainer Track)
+Phase 1: The Vulkan Compute Proof-of-Concept (Linux/Windows)
+Generate pure Rust FFI for Vulkan 1.2 Compute functions.
+Implement Instance, Device, and Queue creation.
+Implement a basic StorageBuffer and a hardcoded SPIR-V compute shader that adds two arrays together.
+Goal: Prove the zero-build-script, pure-MIT FFI approach works.
+Phase 2: Memory & Command Abstraction
+Build the pure-Rust VRAM sub-allocator.
+Abstract the Command Buffer recording into a safe Rust API.
+Implement Fences for CPU/GPU synchronization.
+Phase 3: Metal Backend (macOS/iOS)
+Generate pure Rust FFI for Metal Compute functions.
+Port the Phase 1 & 2 logic to use Metal Command Queues and MSL shaders.
+Unify the API behind a tpt-matrix trait so tpt-cv and tpt-physics don't care which backend is running.
+Phase 4: Ecosystem Integration
+Replace wgpu in a test branch of tpt-cv.
+Benchmark the startup time and binary size against wgpu to validate the supply-chain and performance wins.
+7. Strict License Enforcement (deny.toml)
+To guarantee the pure MIT chain, the repository root will include this exact configuration for cargo-deny:
+[licenses]
+# We ONLY allow MIT. No Apache, no BSD, no viral licenses.
+allow = [
+    "MIT",
+    "Unicode-DFS-2016" # (Often required by stdlib/unicode crates, strictly permissive)
+]
+
+# Explicitly ban Apache-2.0 to enforce your pure-MIT rule
+deny = [
+    "Apache-2.0",
+    "GPL-2.0",
+    "GPL-3.0",
+    "AGPL-3.0"
+]
+
+# If a crate is dual-licensed (e.g., MIT OR Apache-2.0), 
+# cargo-deny will accept it because MIT is in the allow list.
+# But we will actively avoid crates that are Apache-only.
+
