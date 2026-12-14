@@ -55,6 +55,11 @@ macro_rules! host_buffer {
                 })
             }
 
+            /// A retained reference to the buffer object, for keeping it alive in recorded work.
+            pub(crate) fn object(&self) -> Object {
+                self.buffer.object()
+            }
+
             /// Size in bytes.
             pub fn size(&self) -> u64 {
                 self.buffer.len() as u64
@@ -185,9 +190,9 @@ impl StorageImage {
         })
     }
 
-    /// The underlying `MTLTexture` pointer. The image still owns it.
-    pub(crate) fn as_ptr(&self) -> Id {
-        self.texture.as_ptr()
+    /// A retained reference to the texture object, for keeping it alive in recorded work.
+    pub(crate) fn object(&self) -> Object {
+        self.texture.clone()
     }
 
     /// Width in texels.
@@ -328,9 +333,9 @@ impl Sampler {
         Ok(Self { state, desc })
     }
 
-    /// The underlying `MTLSamplerState` pointer. The sampler still owns it.
-    pub(crate) fn as_ptr(&self) -> Id {
-        self.state.as_ptr()
+    /// A retained reference to the sampler state, for keeping it alive in recorded work.
+    pub(crate) fn object(&self) -> Object {
+        self.state.clone()
     }
 
     /// The configuration this sampler was created with.

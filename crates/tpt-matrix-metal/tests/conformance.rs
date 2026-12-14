@@ -7,7 +7,7 @@
 
 use tpt_matrix_conformance::{run_suite, Backend, N};
 use tpt_matrix_metal::{
-    Buffer, CommandQueue, ComputePipeline, Device, ADD_ARRAYS_MSL, SCALE_UNIFORM_MSL,
+    Buffer, CommandQueue, Device, PipelineState, ADD_ARRAYS_MSL, SCALE_UNIFORM_MSL,
 };
 
 const THREADS: usize = 64;
@@ -15,8 +15,8 @@ const THREADS: usize = 64;
 struct Metal {
     device: Device,
     queue: CommandQueue,
-    add: ComputePipeline,
-    scale: ComputePipeline,
+    add: PipelineState,
+    scale: PipelineState,
 }
 
 impl Metal {
@@ -59,7 +59,7 @@ impl Metal {
     }
 }
 
-fn pipeline(device: &Device, source: &str, name: &str) -> Result<ComputePipeline, String> {
+fn pipeline(device: &Device, source: &str, name: &str) -> Result<PipelineState, String> {
     let library = device
         .new_library_from_source(source)
         .map_err(|e| e.to_string())?;

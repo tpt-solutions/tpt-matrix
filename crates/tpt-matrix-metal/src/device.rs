@@ -168,6 +168,11 @@ impl Buffer {
         self.raw.as_ptr()
     }
 
+    /// A retained reference to the buffer object, for keeping it alive in recorded work.
+    pub(crate) fn object(&self) -> Object {
+        self.raw.clone()
+    }
+
     /// Copies `data` into the buffer starting at `offset`.
     pub fn write(&mut self, offset: usize, data: &[u8]) -> Result<()> {
         self.check_range(offset, data.len())?;
