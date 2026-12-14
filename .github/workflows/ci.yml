@@ -99,6 +99,17 @@ jobs:
       - name: Rebuild GLSL shaders and compare with committed SPIR-V
         run: python3 tools/shaders/build_shaders.py --check --only glsl
 
+  test-metal-macos:
+    runs-on: macos-latest
+    env:
+      # A missing Metal device fails the job instead of skipping the tests.
+      TPT_MATRIX_REQUIRE_GPU: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Metal tests (compile MSL at run time, dispatch add_arrays, check the result)
+        run: cargo test -p tpt-matrix-metal --no-fail-fast
+
   dx12-windows:
     runs-on: windows-latest
     steps:
