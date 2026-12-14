@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // Copyright (c) 2026 TPT Solutions
 
-//! Synchronous compute dispatch: encode one kernel, commit, and wait for the GPU.
+//! Synchronous work submission: encode one command buffer, commit, and wait for the GPU.
 
 use tpt_matrix_core::{Error, Result};
 
 use crate::device::{Buffer, CommandQueue};
-use crate::objc::{self, Id};
+use crate::objc::{self, Id, Object};
 use crate::pipeline::ComputePipeline;
 
 /// Most buffers a Metal kernel can bind at once (buffer indices 0 to 30).
@@ -63,7 +63,97 @@ impl CommandQueue {
         if buffers.len() > MAX_BUFFERS {
             return Err(Error::InvalidArgument("too many buffers for one kernel"));
         }
+        self.submit(|cmd| {
+            // SAFETY: the command buffer is valid. `computeCommandEncoder` returns a borrowed
+            // encoder, retained by `own_borrowed` so it outlives the autorelease pool.
+            let enc = unsafe {
+                objc::own_borrowed(objc::send0(
+                    cmd.as_ptr(),
+                    objc::sel("computeCommandEncoder"),
+                ))
+            };
+            // SAFETY: the encoder and the pipeline are valid. The method takes one `id` and
+            // returns nothing.
+            unsafe {
+                objc::send1::<Id, ()>(
+                    enc.as_ptr(),
+                    objc::sel("setComputePipelineState:"),
+                    pipeline.as_ptr(),
+                );
+            }
+            for (index, buffer) in buffers.iter().enumerate() {
+                // SAFETY: `buffer` is a valid `MTLBuffer`. `setBuffer:offset:atIndex:` takes an
+                // `id`, an `NSUInteger` offset and an `NSUInteger` index, and returns nothing.
+                unsafe {
+                    objc::send3::<Id, usize, usize, ()>(
+                        enc.as_ptr(),
+                        objc::sel("setBuffer:offset:atIndex:"),
+                        buffer.as_ptr(),
+                        0,
+                        index,
+                    );
+                }
+            }
+            // SAFETY: `dispatchThreadgroups:threadsPerThreadgroup:` takes two `MTLSize` structs
+            // by value and returns nothing. `MtlSize` has the matching layout.
+            unsafe {
+                objc::send2::<MtlSize, MtlSize, ()>(
+                    enc.as_ptr(),
+                    objc::sel("dispatchThreadgroups:threadsPerThreadgroup:"),
+                    groups.into(),
+                    threads_per_group.into(),
+                );
+            }
+            // SAFETY: the encoder is valid and has not been ended.
+            unsafe { objc::send0::<()>(enc.as_ptr(), objc::sel("endEncoding")) };
+            Ok(())
+        })
+    }
 
+    /// Copies `len` bytes from the start of `src` to the start of `dst` on the GPU, and blocks
+    /// until the copy has finished.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidArgument` if `len` is zero or either buffer is shorter than `len`.
+    pub fn copy_buffer(&self, src: &Buffer, dst: &Buffer, len: usize) -> Result<()> {
+        if len == 0 {
+            return Err(Error::InvalidArgument("copy length must be non-zero"));
+        }
+        if src.len() < len || dst.len() < len {
+            return Err(Error::InvalidArgument(
+                "copy extends past the end of a buffer",
+            ));
+        }
+        self.submit(|cmd| {
+            // SAFETY: the command buffer is valid. `blitCommandEncoder` returns a borrowed
+            // encoder, retained by `own_borrowed` so it outlives the autorelease pool.
+            let enc = unsafe {
+                objc::own_borrowed(objc::send0(cmd.as_ptr(), objc::sel("blitCommandEncoder")))
+            };
+            // SAFETY: both buffers are valid, and `len` is in bounds for each (checked above).
+            // `copyFromBuffer:sourceOffset:toBuffer:destinationOffset:size:` takes two `id`s
+            // and three `NSUInteger`s and returns nothing.
+            unsafe {
+                objc::send5::<Id, usize, Id, usize, usize, ()>(
+                    enc.as_ptr(),
+                    objc::sel("copyFromBuffer:sourceOffset:toBuffer:destinationOffset:size:"),
+                    src.as_ptr(),
+                    0,
+                    dst.as_ptr(),
+                    0,
+                    len,
+                );
+            }
+            // SAFETY: the encoder is valid and has not been ended.
+            unsafe { objc::send0::<()>(enc.as_ptr(), objc::sel("endEncoding")) };
+            Ok(())
+        })
+    }
+
+    /// Creates a command buffer, lets `encode` fill it, then commits, waits for the GPU, and
+    /// maps a GPU-side error to `Error::Backend`.
+    fn submit(&self, encode: impl FnOnce(&Object) -> Result<()>) -> Result<()> {
         // SAFETY: the queue is a valid `MTLCommandQueue`. `commandBuffer` returns a borrowed
         // object, which `own_borrowed` retains before we use it.
         let cmd_ptr: Id = unsafe { objc::send0(self.as_ptr(), objc::sel("commandBuffer")) };
@@ -74,55 +164,10 @@ impl CommandQueue {
         }
         // SAFETY: `cmd_ptr` is valid and non-null, as checked above.
         let cmd = unsafe { objc::own_borrowed(cmd_ptr) };
-
-        // SAFETY: the command buffer is valid. `computeCommandEncoder` returns a borrowed
-        // encoder, retained here so it outlives the autorelease pool.
-        let enc_ptr: Id = unsafe { objc::send0(cmd.as_ptr(), objc::sel("computeCommandEncoder")) };
-        if enc_ptr.is_null() {
-            return Err(Error::Unsupported(
-                "MTLCommandBuffer computeCommandEncoder returned nil",
-            ));
-        }
-        // SAFETY: `enc_ptr` is valid and non-null, as checked above.
-        let enc = unsafe { objc::own_borrowed(enc_ptr) };
-
-        // SAFETY: the encoder and the pipeline are valid. The method takes one `id` and returns
-        // nothing.
-        unsafe {
-            objc::send1::<Id, ()>(
-                enc.as_ptr(),
-                objc::sel("setComputePipelineState:"),
-                pipeline.as_ptr(),
-            );
-        }
-        for (index, buffer) in buffers.iter().enumerate() {
-            // SAFETY: `buffer` is a valid `MTLBuffer`. `setBuffer:offset:atIndex:` takes an
-            // `id`, an `NSUInteger` offset and an `NSUInteger` index, and returns nothing.
-            unsafe {
-                objc::send3::<Id, usize, usize, ()>(
-                    enc.as_ptr(),
-                    objc::sel("setBuffer:offset:atIndex:"),
-                    buffer.as_ptr(),
-                    0,
-                    index,
-                );
-            }
-        }
-        // SAFETY: `dispatchThreadgroups:threadsPerThreadgroup:` takes two `MTLSize` structs by
-        // value and returns nothing. `MtlSize` has the matching layout.
-        unsafe {
-            objc::send2::<MtlSize, MtlSize, ()>(
-                enc.as_ptr(),
-                objc::sel("dispatchThreadgroups:threadsPerThreadgroup:"),
-                groups.into(),
-                threads_per_group.into(),
-            );
-        }
-        // SAFETY: the encoder is valid and has not been ended.
-        unsafe { objc::send0::<()>(enc.as_ptr(), objc::sel("endEncoding")) };
-        // SAFETY: the command buffer is valid and has one encoder that is ended.
+        encode(&cmd)?;
+        // SAFETY: the command buffer is valid and every encoder in it has been ended.
         unsafe { objc::send0::<()>(cmd.as_ptr(), objc::sel("commit")) };
-        // SAFETY: the command buffer has been committed and so can be waited on.
+        // SAFETY: the command buffer has been committed, so it can be waited on.
         unsafe { objc::send0::<()>(cmd.as_ptr(), objc::sel("waitUntilCompleted")) };
         // SAFETY: `status` returns an `MTLCommandBufferStatus` (`NSUInteger`).
         let status: usize = unsafe { objc::send0(cmd.as_ptr(), objc::sel("status")) };

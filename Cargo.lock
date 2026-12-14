@@ -49,5 +49,6 @@ dependencies = [
 name = "tpt-matrix-metal"
 version = "0.1.0"
 dependencies = [
+ "tpt-matrix-conformance",
  "tpt-matrix-core",
 ]

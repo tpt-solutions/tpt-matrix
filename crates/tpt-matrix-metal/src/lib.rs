@@ -29,6 +29,6 @@ mod pipeline;
 #[cfg(target_os = "macos")]
 pub use device::{Buffer, CommandQueue, Device};
 #[cfg(target_os = "macos")]
-pub use pipeline::{ComputePipeline, Function, Library, ADD_ARRAYS_MSL};
+pub use pipeline::{ComputePipeline, Function, Library, ADD_ARRAYS_MSL, SCALE_UNIFORM_MSL};
 #[cfg(target_os = "macos")]
 pub use tpt_matrix_core::{Error, Result};

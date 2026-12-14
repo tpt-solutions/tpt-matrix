@@ -18,5 +18,8 @@ publish = false
 [dependencies]
 tpt-matrix-core = { path = "../tpt-matrix-core" }
 
+[dev-dependencies]
+tpt-matrix-conformance = { path = "../tpt-matrix-conformance" }
+
 [lints]
 workspace = true

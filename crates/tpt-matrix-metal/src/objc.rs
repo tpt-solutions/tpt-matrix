@@ -98,6 +98,29 @@ pub unsafe fn own_borrowed(ptr: Id) -> Object {
     unsafe { Object::from_owned(owned) }
 }
 
+/// Sends a message with five arguments and reads back a result of type `R`.
+///
+/// # Safety
+///
+/// `receiver` must be a valid object (or null), and `selector` must name a method taking
+/// exactly five arguments of types `A` to `E` and returning `R`.
+pub unsafe fn send5<A, B, C, D, E, R>(
+    receiver: Id,
+    selector: Sel,
+    a: A,
+    b: B,
+    c: C,
+    d: D,
+    e: E,
+) -> R {
+    type Fn5<A, B, C, D, E, R> = unsafe extern "C" fn(Id, Sel, A, B, C, D, E) -> R;
+    // SAFETY: the cast only changes the function-pointer type. The caller guarantees the
+    // method signature matches the argument and return types.
+    let f: Fn5<A, B, C, D, E, R> = unsafe { std::mem::transmute(objc_msgSend as *const c_void) };
+    // SAFETY: the caller guarantees `receiver` and `selector` match this call.
+    unsafe { f(receiver, selector, a, b, c, d, e) }
+}
+
 /// Looks up a class by name, for example `"NSString"`. Returns null if it is not loaded.
 pub fn class(name: &str) -> Id {
     let c = CString::new(name).expect("class names contain no NUL bytes");
