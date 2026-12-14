@@ -95,13 +95,13 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 
 ## Phase 4: Metal backend (macOS)
 
-- [ ] Generate Objective-C runtime FFI (`objc_msgSend` wrappers, class lookup) with no build step
+- [x] Generate Objective-C runtime FFI (`objc_msgSend` wrappers, class lookup) with no build step
 - [ ] Generate Metal compute FFI: MTLDevice, MTLCommandQueue, MTLComputeCommandEncoder, MTLBuffer, MTLTexture, MTLSamplerState, MTLFence/MTLEvent
 - [ ] Write MSL compute shaders for the add-arrays test; compile to `.metallib` offline; commit source and blob
 - [ ] Port Phase 1 to Metal
 - [ ] Port Phase 2 allocator and command logic to Metal
 - [ ] Implement the Metal side of the `Backend` trait
-- [ ] Add macOS CI runner with Metal tests
+- [x] Add macOS CI runner with Metal tests (`test-metal-macos`, run 49363601787 passed)
 - [ ] Verify all Phase 2 tests pass on Metal
 
 **Phase exit:** same test suite passes on Vulkan and Metal from one API.
