@@ -2,7 +2,7 @@
 
 Written for: maintainers reviewing soundness of tpt-matrix.
 
-Status at the time of writing: 117 hand-written `unsafe` sites across the
+Status at the time of writing: 180 hand-written `unsafe` sites across the
 workspace, excluding the generated FFI (`crates/tpt-matrix-core/src/vulkan/sys.rs`).
 Each one has a SAFETY comment or a `# Safety` doc section. CI enforces this with
 `tools/ci/check_safety_comments.py`.
@@ -14,9 +14,22 @@ Each one has a SAFETY comment or a `# Safety` doc section. CI enforces this with
 | `tpt-matrix-core`        | 21    | dlopen / LoadLibrary bindings, Send/Sync for the loader   |
 | `tpt-matrix-device`      | 53    | Vulkan calls for instance, device, memory, buffers, images, samplers |
 | `tpt-matrix-compute`     | 43    | Vulkan calls for pipelines, descriptors, commands, fences, semaphores |
+| `tpt-matrix-dx12`        | 63    | Direct3D 12 COM calls: vtable dispatch, resources, command lists, fences (Windows only) |
 
 The pure parts, `RegionAllocator` in `device/src/memory.rs` and the error and
 API-version helpers, contain no `unsafe`.
+
+### Direct3D 12 specifics
+
+- **COM vtable calls** go through `ffi::method`, which reads entry `index` from the
+  object's vtable. Each index is checked against `d3d12.h` in the Windows SDK. The
+  check is in the `ffi.rs` comments. A wrong index would call the wrong method, so
+  the GPU tests in `crates/tpt-matrix-dx12/tests/` are the runtime check.
+- **Ownership** is `ComPtr`, which releases on drop. Every COM object is owned by
+  exactly one Rust value, and no raw pointer outlives the value that owns it.
+- **Lifetimes** of buffers, pipelines and descriptor sets are kept by the pending
+  submission (`device::Keep`) until the fence passes it. Dropping the last user handle
+  therefore cannot free a resource the GPU still reads.
 
 ## Invariants
 

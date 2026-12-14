@@ -19,10 +19,17 @@ All notable changes are recorded here. The format follows
 - Offline shader build (`tools/shaders/build_shaders.py`) with a CI blob check.
 - Runnable examples: `add_arrays` and `scale_uniform`.
 - Documentation: shader authoring, unsafe audit, API stability, migration from wgpu.
+- Direct3D 12 compute backend (`tpt-matrix-dx12`, Windows, `dx12` feature). Storage and
+  uniform buffers, DXIL compute pipelines with root-parameter bindings, copies, barriers,
+  fences, and submission. Exposed as `tpt_matrix::dx12`. Hand-written COM declarations
+  were checked against the Windows SDK headers.
+- HLSL to DXIL shader build in `tools/shaders/build_shaders.py`, with a CI check.
+- `shader-authoring`, `unsafe-audit`, `api-stability` and `migration-from-wgpu` docs.
 
 ### Not yet
 
-- Metal (macOS) and DX12 (Windows) backends.
+- Metal (macOS) backend.
+- DX12 storage images and samplers.
 - Sampled images, render pipelines, and asynchronous compute queues.
 
 ### Notes

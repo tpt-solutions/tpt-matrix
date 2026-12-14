@@ -21,7 +21,7 @@ the design.
 | Platform | Backend | Status |
 |----------|---------|--------|
 | Windows  | Vulkan  | Implemented, tested on NVIDIA hardware |
-| Windows  | DX12    | Planned (Phase 5) |
+| Windows  | DX12    | Compute subset implemented (buffers, DXIL pipelines, fences); tested on NVIDIA hardware. Images and samplers not yet |
 | Linux    | Vulkan  | Implemented; runs on a real GPU (tested locally on NVIDIA). Lavapipe CI job configured, not yet run |
 | macOS    | Metal   | Planned (Phase 4) |
 

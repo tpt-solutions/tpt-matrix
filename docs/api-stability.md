@@ -21,6 +21,11 @@ These are covered by SemVer once frozen:
 - `tpt_matrix::shaders` (the embedded blob constants)
 - `tpt_matrix::backend::Backend` (the trait; see below)
 
+Direct3D 12 (Windows, `dx12` feature): `tpt_matrix::dx12`. It is not yet part of the
+frozen surface. Its `Fence` has no `reset`, it has no semaphores, and it cannot create
+storage images or samplers. Those gaps must close before the Direct3D 12 types join
+the covered surface.
+
 Not covered:
 
 - `tpt_matrix::raw` (Vulkan handles and generated FFI). Versions may change with

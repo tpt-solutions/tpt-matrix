@@ -3,10 +3,9 @@
 Written for: engineers writing compute shaders for tpt-matrix.
 
 This page covers how to write a compute shader, how its bindings line up with
-the Rust API, and how the compiled blob is produced and checked. Only the
-Vulkan (GLSL to SPIR-V) path is implemented. The Metal (MSL) and DX12 (HLSL)
-sections are reserved for Phases 4 and 5 and describe the planned rules, not
-working code.
+the Rust API, and how the compiled blob is produced and checked. Two paths are implemented:
+Vulkan (GLSL to SPIR-V with glslc) and Direct3D 12 (HLSL to DXIL with dxc). The
+Metal (MSL) rules are reserved for Phase 4.
 
 ## Layout
 
@@ -104,16 +103,37 @@ an absolute and relative tolerance, not with `==`. Use `1e-6` relative for
 element-wise arithmetic on `f32`. Loosen it only for reductions or transcendental
 functions, and document why in the test.
 
-## Metal and DX12 (planned, not implemented)
+## Direct3D 12 (HLSL to DXIL)
 
-These rules are reserved for later phases:
+Sources live in `crates/tpt-matrix-dx12/shaders/*.hlsl` and compile with dxc:
+
+```
+dxc -T cs_6_0 -E main -Fo name.dxil name.hlsl     (the build script runs this)
+```
+
+The build script prefers the Windows SDK copy of dxc, because it ships with the
+`dxil.dll` signer. Unsigned DXIL is rejected when the pipeline is created.
+
+Binding rules (the same slot numbers as the Vulkan side):
+
+| `BindingKind`   | HLSL declaration                                   | Root parameter |
+|-----------------|----------------------------------------------------|----------------|
+| `StorageBuffer` | `RWStructuredBuffer<float> x : register(u{i});`     | root UAV       |
+| `UniformBuffer` | `cbuffer P : register(b{i}) { ... };`               | root CBV       |
+
+- `i` is the binding position. Each binding is its own root parameter, so no
+  descriptor heap is used. Up to 32 bindings fit in the 64-DWORD root signature limit.
+- The entry point must be `main`. Compile with `-E main`.
+- `[numthreads(x, y, z)]` sets the workgroup size, as the GLSL `local_size` does.
+- Storage images and samplers are not implemented on this backend yet.
+
+The DXIL blobs are deterministic for a given dxc version. `--check` compares bytes.
+
+## Metal (planned, not implemented)
 
 - **MSL**: compile with `xcrun metal` to `.metallib`. Buffer and texture
   indices match binding positions. Commit the `.metal` source and the
   `.metallib` blob side by side.
-- **HLSL**: compile with `dxc` to DXIL. Use `[numthreads]` for the workgroup
-  size. Register `u` and `b` slots follow binding positions. Commit `.hlsl` and
-  the `.dxil` blob side by side.
 
 Each backend loads its own blob. A shader has one blob per backend, so a
 backend change never edits another backend's blob. The shared conformance
