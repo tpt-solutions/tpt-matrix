@@ -158,7 +158,7 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 - [ ] Add fuzzing for parsers and loaders (blob loading, config)
 - [ ] Test device-lost and out-of-memory paths on each backend
 - [x] Write rustdoc for every public item
-- [ ] Write examples: add-arrays, image convolution, particle step
+- [x] Write examples: add-arrays, image convolution, particle step
 - [x] Write migration guide from wgpu compute
 - [ ] Final API review before freeze
 
