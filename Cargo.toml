@@ -8,6 +8,7 @@ members = [
     "crates/tpt-matrix-device",
     "crates/tpt-matrix-compute",
     "crates/tpt-matrix-dx12",
+    "crates/tpt-matrix-conformance",
     "crates/tpt-matrix",
 ]
 

@@ -20,5 +20,8 @@ vulkan = ["tpt-matrix-device/vulkan"]
 tpt-matrix-core = { path = "../tpt-matrix-core" }
 tpt-matrix-device = { path = "../tpt-matrix-device" }
 
+[dev-dependencies]
+tpt-matrix-conformance = { path = "../tpt-matrix-conformance" }
+
 [lints]
 workspace = true

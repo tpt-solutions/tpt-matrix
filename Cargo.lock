@@ -16,9 +16,14 @@ dependencies = [
 name = "tpt-matrix-compute"
 version = "0.1.0"
 dependencies = [
+ "tpt-matrix-conformance",
  "tpt-matrix-core",
  "tpt-matrix-device",
 ]
+
+[[package]]
+name = "tpt-matrix-conformance"
+version = "0.1.0"
 
 [[package]]
 name = "tpt-matrix-core"
@@ -35,6 +40,7 @@ dependencies = [
 name = "tpt-matrix-dx12"
 version = "0.1.0"
 dependencies = [
+ "tpt-matrix-conformance",
  "tpt-matrix-core",
  "tpt-matrix-device",
 ]

@@ -16,5 +16,8 @@ publish = false
 tpt-matrix-core = { path = "../tpt-matrix-core" }
 tpt-matrix-device = { path = "../tpt-matrix-device", default-features = false }
 
+[dev-dependencies]
+tpt-matrix-conformance = { path = "../tpt-matrix-conformance" }
+
 [lints]
 workspace = true
