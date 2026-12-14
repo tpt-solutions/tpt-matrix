@@ -44,3 +44,10 @@ dependencies = [
  "tpt-matrix-core",
  "tpt-matrix-device",
 ]
+
+[[package]]
+name = "tpt-matrix-metal"
+version = "0.1.0"
+dependencies = [
+ "tpt-matrix-core",
+]
