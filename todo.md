@@ -23,19 +23,19 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 ## Phase 0: Project setup and governance
 
 - [ ] Create GitHub repo under TPT Solutions
-- [ ] Set up Cargo workspace with the crates listed above
-- [ ] Add `LICENSE-MIT` and `LICENSE-APACHE` with TPT Solutions copyright
-- [ ] Add license headers and SPDX identifiers to source files
-- [ ] Write `deny.toml` with the permissive allowlist and explicit bans (Apache-only, GPL, AGPL, LGPL)
-- [ ] Add CI job: `cargo deny check`
-- [ ] Add CI guard that fails if any `build.rs` or `bindgen` appears in the tree
-- [ ] Add CI jobs: `cargo build`, `cargo clippy -D warnings`, `cargo fmt --check` on Windows, Linux, macOS
-- [ ] Set MSRV and enforce it in CI
-- [ ] Write README (purpose, non-goals, platform matrix)
-- [ ] Write CONTRIBUTING (license terms for contributions, dual-license grant)
-- [ ] Write SECURITY policy
+- [x] Set up Cargo workspace with the crates listed above
+- [x] Add `LICENSE-MIT` and `LICENSE-APACHE` with TPT Solutions copyright
+- [x] Add license headers and SPDX identifiers to source files
+- [x] Write `deny.toml` with the permissive allowlist and explicit bans (Apache-only, GPL, AGPL, LGPL)
+- [x] Add CI job: `cargo deny check`
+- [x] Add CI guard that fails if any `build.rs` or `bindgen` appears in the tree
+- [x] Add CI jobs: `cargo build`, `cargo clippy -D warnings`, `cargo fmt --check` on Windows, Linux, macOS
+- [x] Set MSRV and enforce it in CI
+- [x] Write README (purpose, non-goals, platform matrix)
+- [x] Write CONTRIBUTING (license terms for contributions, dual-license grant)
+- [x] Write SECURITY policy
 - [ ] Set up Lavapipe (software Vulkan) in CI
-- [ ] Decide on error type and logging approach
+- [x] Decide on error type and logging approach
 
 **Phase exit:** empty workspace builds and passes all CI checks on three OSes; license and dependency gates are enforced.
 
@@ -43,17 +43,17 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 
 ## Phase 1: Vulkan compute proof of concept
 
-- [ ] Build the local FFI generator (in `tools/`, excluded from published crates) that reads the Vulkan XML registry
-- [ ] Generate Vulkan 1.2 compute-only FFI bindings and commit them as `.rs`
-- [ ] Write runtime loader: dlopen (Linux), LoadLibrary (Windows), `vkGetInstanceProcAddr` bootstrap
-- [ ] Implement Instance creation and teardown
-- [ ] Implement physical device selection (compute queue family)
-- [ ] Implement logical Device and compute Queue creation
-- [ ] Implement a basic StorageBuffer (host-visible, device-local)
-- [ ] Write a hardcoded GLSL compute shader that adds two arrays; compile to SPIR-V offline; commit source and `.spv`
-- [ ] Embed the SPIR-V with `include_bytes!`
-- [ ] Create a ComputePipeline and pipeline layout
-- [ ] Record and submit one dispatch; read results back
+- [x] Build the local FFI generator (in `tools/`, excluded from published crates) that reads the Vulkan XML registry
+- [x] Generate Vulkan 1.2 compute-only FFI bindings and commit them as `.rs`
+- [x] Write runtime loader: dlopen (Linux), LoadLibrary (Windows), `vkGetInstanceProcAddr` bootstrap
+- [x] Implement Instance creation and teardown
+- [x] Implement physical device selection (compute queue family)
+- [x] Implement logical Device and compute Queue creation
+- [x] Implement a basic StorageBuffer (host-visible, device-local)
+- [x] Write a hardcoded GLSL compute shader that adds two arrays; compile to SPIR-V offline; commit source and `.spv`
+- [x] Embed the SPIR-V with `include_bytes!`
+- [x] Create a ComputePipeline and pipeline layout
+- [x] Record and submit one dispatch; read results back
 - [ ] Add integration test that runs on Lavapipe in CI
 
 **Phase exit:** the add-arrays shader runs end to end on Vulkan and the result is verified in CI. Zero build scripts confirmed.
@@ -62,18 +62,18 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 
 ## Phase 2: Memory and command abstraction
 
-- [ ] Write pure-Rust VRAM sub-allocator (no `gpu-allocator`)
+- [x] Write pure-Rust VRAM sub-allocator (no `gpu-allocator`)
 - [ ] Support zero-copy host mapping where the OS and driver allow it
-- [ ] Implement UniformBuffer
-- [ ] Implement storage images (compute read/write, no render targets)
-- [ ] Implement samplers
-- [ ] Implement descriptor sets / bindings for buffers, images, and samplers
-- [ ] Implement safe command buffer API: `bind_pipeline`, `bind_buffer`, `dispatch(x, y, z)`, `copy_buffer`
-- [ ] Add image-aware barriers needed by the command API (only what compute requires)
-- [ ] Implement Fences for CPU/GPU sync
-- [ ] Implement Semaphores for queue sync
-- [ ] Define error handling for allocation, device lost, and out-of-memory
-- [ ] Add tests for allocator fragmentation, buffer lifetime, and fence ordering
+- [x] Implement UniformBuffer
+- [x] Implement storage images (compute read/write, no render targets)
+- [x] Implement samplers
+- [x] Implement descriptor sets / bindings for buffers, images, and samplers
+- [x] Implement safe command buffer API: `bind_pipeline`, `bind_buffer`, `dispatch(x, y, z)`, `copy_buffer`
+- [x] Add image-aware barriers needed by the command API (only what compute requires)
+- [x] Implement Fences for CPU/GPU sync
+- [x] Implement Semaphores for queue sync
+- [x] Define error handling for allocation, device lost, and out-of-memory
+- [x] Add tests for allocator fragmentation, buffer lifetime, and fence ordering
 
 **Phase exit:** a safe Rust API can allocate, upload, dispatch, copy, and synchronize on Vulkan with tests passing on Lavapipe.
 
@@ -81,13 +81,13 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 
 ## Phase 3: Backend trait and API unification
 
-- [ ] Design `Backend` trait covering device, buffer, image, sampler, pipeline, command, and sync types
-- [ ] Put the Vulkan implementation behind the trait
+- [x] Design `Backend` trait covering device, buffer, image, sampler, pipeline, command, and sync types
+- [x] Put the Vulkan implementation behind the trait
 - [ ] Add cargo features: `vulkan`, `metal`, `dx12`
-- [ ] Define shader-blob loading convention (one blob per backend per shader)
-- [ ] Build the facade crate `tpt-matrix` that re-exports the selected backend
-- [ ] Verify the public API is identical across backends (compile-time check)
-- [ ] Write API stability review and document the public surface
+- [x] Define shader-blob loading convention (one blob per backend per shader)
+- [x] Build the facade crate `tpt-matrix` that re-exports the selected backend
+- [x] Verify the public API is identical across backends (compile-time check)
+- [x] Write API stability review and document the public surface
 
 **Phase exit:** the facade compiles with each feature flag and exposes one consistent API.
 
@@ -125,11 +125,11 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 
 ## Phase 6: Shader toolchain and conformance
 
-- [ ] Write offline shader build script under `tools/` (not `build.rs`) that regenerates blobs from sources
-- [ ] Add CI check that committed blobs match a fresh rebuild from sources
+- [x] Write offline shader build script under `tools/` (not `build.rs`) that regenerates blobs from sources
+- [x] Add CI check that committed blobs match a fresh rebuild from sources
 - [ ] Build a shared conformance test suite that runs on every backend
 - [ ] Add golden-output tests for numeric results (float tolerance rules defined)
-- [ ] Document the shader authoring rules (GLSL, MSL, HLSL bindings and layout)
+- [x] Document the shader authoring rules (GLSL, MSL, HLSL bindings and layout)
 
 **Phase exit:** shaders are reproducible, and the conformance suite passes on all three backends in CI.
 
@@ -153,13 +153,13 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 
 ## Phase 8: Hardening and documentation
 
-- [ ] Audit all `unsafe` blocks; document safety invariants at each site
-- [ ] Run Miri on the pure-Rust parts where possible
+- [x] Audit all `unsafe` blocks; document safety invariants at each site
+- [x] Run Miri on the pure-Rust parts where possible
 - [ ] Add fuzzing for parsers and loaders (blob loading, config)
 - [ ] Test device-lost and out-of-memory paths on each backend
-- [ ] Write rustdoc for every public item
+- [x] Write rustdoc for every public item
 - [ ] Write examples: add-arrays, image convolution, particle step
-- [ ] Write migration guide from wgpu compute
+- [x] Write migration guide from wgpu compute
 - [ ] Final API review before freeze
 
 **Phase exit:** no undocumented `unsafe`, public API documented, examples build and run in CI.
@@ -169,7 +169,7 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 ## Phase 9: 1.0 release
 
 - [ ] Freeze SemVer public API
-- [ ] Write CHANGELOG
+- [x] Write CHANGELOG
 - [ ] Verify license files and deny.toml in the release tag
 - [ ] Tag v1.0.0 on GitHub
 - [ ] Announce to TPT ecosystem projects
