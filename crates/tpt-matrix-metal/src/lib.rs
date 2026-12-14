@@ -31,7 +31,12 @@ mod resource;
 #[cfg(target_os = "macos")]
 pub use device::{Buffer, CommandQueue, Device, Instance};
 #[cfg(target_os = "macos")]
-pub use pipeline::{ComputePipeline, Function, Library, ADD_ARRAYS_MSL, SCALE_UNIFORM_MSL};
+#[cfg(target_os = "macos")]
+pub use dispatch::{Binding, MAX_BUFFERS};
+#[cfg(target_os = "macos")]
+pub use pipeline::{
+    ComputePipeline, Function, Library, ADD_ARRAYS_MSL, FILL_IMAGE_MSL, SCALE_UNIFORM_MSL,
+};
 #[cfg(target_os = "macos")]
 pub use resource::{Sampler, StorageBuffer, StorageImage, UniformBuffer};
 #[cfg(target_os = "macos")]

@@ -8,9 +8,22 @@ use tpt_matrix_core::{Error, Result};
 use crate::device::{Buffer, CommandQueue};
 use crate::objc::{self, Id, Object};
 use crate::pipeline::ComputePipeline;
+use crate::resource::{Sampler, StorageImage};
 
 /// Most buffers a Metal kernel can bind at once (buffer indices 0 to 30).
 pub const MAX_BUFFERS: usize = 31;
+
+/// One argument to a kernel. Buffers, textures and samplers each have their own index space,
+/// numbered in the order they appear in the binding list.
+#[derive(Clone, Copy)]
+pub enum Binding<'a> {
+    /// A buffer, bound with `[[buffer(n)]]` in the shader.
+    Buffer(&'a Buffer),
+    /// A storage image, bound with `[[texture(n)]]` in the shader.
+    Image(&'a StorageImage),
+    /// A sampler, bound with `[[sampler(n)]]` in the shader.
+    Sampler(&'a Sampler),
+}
 
 /// `MTLCommandBufferStatusError`.
 const COMMAND_BUFFER_STATUS_ERROR: usize = 5;
@@ -38,20 +51,37 @@ impl From<[usize; 3]> for MtlSize {
 
 impl CommandQueue {
     /// Runs `pipeline` once, binding `buffers` at indices 0, 1, 2, and so on, and blocks until
-    /// the GPU has finished.
-    ///
-    /// `groups` is the number of threadgroups in each dimension, and `threads_per_group` is
-    /// the threadgroup size. The kernel must bound-check its own indices: Metal does not clip
-    /// them against the buffer lengths.
+    /// the GPU has finished. See [`CommandQueue::dispatch_with`] for images and samplers.
     ///
     /// # Errors
     ///
-    /// - `InvalidArgument` for a zero dimension, too many buffers, or a zero-sized group.
-    /// - `Backend { api: "MTLCommandBuffer", .. }` if the GPU reports an error for the work.
+    /// The same as [`CommandQueue::dispatch_with`].
     pub fn dispatch(
         &self,
         pipeline: &ComputePipeline,
         buffers: &[&Buffer],
+        groups: [usize; 3],
+        threads_per_group: [usize; 3],
+    ) -> Result<()> {
+        let bindings: Vec<Binding<'_>> = buffers.iter().map(|b| Binding::Buffer(b)).collect();
+        self.dispatch_with(pipeline, &bindings, groups, threads_per_group)
+    }
+
+    /// Runs `pipeline` once with the given bindings and blocks until the GPU has finished.
+    ///
+    /// `groups` is the number of threadgroups in each dimension, and `threads_per_group` is
+    /// the threadgroup size. Each kind of binding is numbered in the order it appears: the
+    /// first buffer is `buffer(0)`, the first image is `texture(0)`, and so on. The kernel
+    /// must bound-check its own indices, because Metal does not clip them.
+    ///
+    /// # Errors
+    ///
+    /// - `InvalidArgument` for a zero dimension, too many buffers or images, or a zero-sized group.
+    /// - `Backend { api: "MTLCommandBuffer", .. }` if the GPU reports an error for the work.
+    pub fn dispatch_with(
+        &self,
+        pipeline: &ComputePipeline,
+        bindings: &[Binding<'_>],
         groups: [usize; 3],
         threads_per_group: [usize; 3],
     ) -> Result<()> {
@@ -60,8 +90,18 @@ impl CommandQueue {
                 "dispatch dimensions must be non-zero",
             ));
         }
-        if buffers.len() > MAX_BUFFERS {
-            return Err(Error::InvalidArgument("too many buffers for one kernel"));
+        let buffer_count = bindings
+            .iter()
+            .filter(|b| matches!(b, Binding::Buffer(_)))
+            .count();
+        let image_count = bindings
+            .iter()
+            .filter(|b| matches!(b, Binding::Image(_)))
+            .count();
+        if buffer_count > MAX_BUFFERS || image_count > MAX_BUFFERS {
+            return Err(Error::InvalidArgument(
+                "too many buffers or images for one kernel",
+            ));
         }
         self.submit(|cmd| {
             // SAFETY: the command buffer is valid. `computeCommandEncoder` returns a borrowed
@@ -81,17 +121,50 @@ impl CommandQueue {
                     pipeline.as_ptr(),
                 );
             }
-            for (index, buffer) in buffers.iter().enumerate() {
-                // SAFETY: `buffer` is a valid `MTLBuffer`. `setBuffer:offset:atIndex:` takes an
-                // `id`, an `NSUInteger` offset and an `NSUInteger` index, and returns nothing.
-                unsafe {
-                    objc::send3::<Id, usize, usize, ()>(
-                        enc.as_ptr(),
-                        objc::sel("setBuffer:offset:atIndex:"),
-                        buffer.as_ptr(),
-                        0,
-                        index,
-                    );
+            let (mut next_buffer, mut next_texture, mut next_sampler) = (0usize, 0usize, 0usize);
+            for binding in bindings {
+                match *binding {
+                    Binding::Buffer(buffer) => {
+                        // SAFETY: `buffer` is a valid `MTLBuffer`. `setBuffer:offset:atIndex:`
+                        // takes an `id`, an `NSUInteger` offset and an `NSUInteger` index, and
+                        // returns nothing.
+                        unsafe {
+                            objc::send3::<Id, usize, usize, ()>(
+                                enc.as_ptr(),
+                                objc::sel("setBuffer:offset:atIndex:"),
+                                buffer.as_ptr(),
+                                0,
+                                next_buffer,
+                            );
+                        }
+                        next_buffer += 1;
+                    }
+                    Binding::Image(image) => {
+                        // SAFETY: `image` is a valid `MTLTexture`. `setTexture:atIndex:` takes
+                        // an `id` and an `NSUInteger` index, and returns nothing.
+                        unsafe {
+                            objc::send2::<Id, usize, ()>(
+                                enc.as_ptr(),
+                                objc::sel("setTexture:atIndex:"),
+                                image.as_ptr(),
+                                next_texture,
+                            );
+                        }
+                        next_texture += 1;
+                    }
+                    Binding::Sampler(sampler) => {
+                        // SAFETY: `sampler` is a valid `MTLSamplerState`. `setSamplerState:
+                        // atIndex:` takes an `id` and an `NSUInteger` index, and returns nothing.
+                        unsafe {
+                            objc::send2::<Id, usize, ()>(
+                                enc.as_ptr(),
+                                objc::sel("setSamplerState:atIndex:"),
+                                sampler.as_ptr(),
+                                next_sampler,
+                            );
+                        }
+                        next_sampler += 1;
+                    }
                 }
             }
             // SAFETY: `dispatchThreadgroups:threadsPerThreadgroup:` takes two `MTLSize` structs

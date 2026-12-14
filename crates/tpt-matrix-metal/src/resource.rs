@@ -185,6 +185,11 @@ impl StorageImage {
         })
     }
 
+    /// The underlying `MTLTexture` pointer. The image still owns it.
+    pub(crate) fn as_ptr(&self) -> Id {
+        self.texture.as_ptr()
+    }
+
     /// Width in texels.
     pub fn width(&self) -> u32 {
         self.width
@@ -266,8 +271,7 @@ impl StorageImage {
 
 /// A texture sampler (`MTLSamplerState`).
 pub struct Sampler {
-    /// Keeps the `MTLSamplerState` alive. Bindings will use it once descriptor sets exist.
-    _state: Object,
+    state: Object,
     desc: SamplerDesc,
 }
 
@@ -321,10 +325,12 @@ impl Sampler {
         }
         // SAFETY: `s_ptr` is non-null and owned, per the `new` rule above.
         let state = unsafe { Object::from_owned(s_ptr) };
-        Ok(Self {
-            _state: state,
-            desc,
-        })
+        Ok(Self { state, desc })
+    }
+
+    /// The underlying `MTLSamplerState` pointer. The sampler still owns it.
+    pub(crate) fn as_ptr(&self) -> Id {
+        self.state.as_ptr()
     }
 
     /// The configuration this sampler was created with.

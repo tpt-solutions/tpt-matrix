@@ -14,6 +14,9 @@ use crate::objc::{self, Id, Object};
 
 /// The `add_arrays` kernel in Metal Shading Language. Shipped as source; see the `.metal` file.
 pub const ADD_ARRAYS_MSL: &str = include_str!("../shaders/add_arrays.metal");
+/// The `fill_image` kernel in Metal Shading Language. Writes `x + y * width` into an R32Float
+/// image. Shipped as source.
+pub const FILL_IMAGE_MSL: &str = include_str!("../shaders/fill_image.metal");
 /// The `scale_uniform` kernel in Metal Shading Language. Shipped as source.
 pub const SCALE_UNIFORM_MSL: &str = include_str!("../shaders/scale_uniform.metal");
 
