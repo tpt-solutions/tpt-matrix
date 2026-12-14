@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Copyright (c) 2026 TPT Solutions
+
+[workspace]
+resolver = "2"
+members = [
+    "crates/tpt-matrix-core",
+    "crates/tpt-matrix-device",
+    "crates/tpt-matrix-compute",
+    "crates/tpt-matrix",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/TPT-Solutions/tpt-matrix"
+authors = ["TPT Solutions"]
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_docs = "warn"
