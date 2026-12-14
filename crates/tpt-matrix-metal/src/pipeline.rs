@@ -46,11 +46,8 @@ fn ns_string(text: &str) -> Result<Object> {
     if ptr.is_null() {
         return Err(Error::Unsupported("NSString could not be created"));
     }
-    // SAFETY: `ptr` is a valid object that the autorelease pool keeps alive for now. Cloning
-    // with objc_retain makes an owned reference that survives the pool.
-    let retained = unsafe { objc::retain(ptr) };
-    // SAFETY: `retained` is the reference we just took with objc_retain, so we own it.
-    Ok(unsafe { Object::from_owned(retained) })
+    // SAFETY: `ptr` is a valid, non-null string that the autorelease pool keeps alive for now.
+    Ok(unsafe { objc::own_borrowed(ptr) })
 }
 
 impl Device {

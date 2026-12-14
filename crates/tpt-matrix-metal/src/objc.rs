@@ -83,14 +83,19 @@ pub unsafe fn send1<A, R>(receiver: Id, selector: Sel, a: A) -> R {
     unsafe { f(receiver, selector, a) }
 }
 
-/// Adds one reference to `obj` and returns it.
+/// Takes an owned reference to an object that is autoreleased or otherwise borrowed.
+///
+/// Methods such as `commandBuffer` return objects the caller does not own. Retaining them
+/// makes the reference outlive the autorelease pool.
 ///
 /// # Safety
 ///
-/// `obj` must be a valid object pointer that is alive for the duration of the call.
-pub unsafe fn retain(obj: Id) -> Id {
-    // SAFETY: the caller guarantees `obj` is a valid object.
-    unsafe { objc_retain(obj) }
+/// `ptr` must be a valid object pointer, alive at the time of the call.
+pub unsafe fn own_borrowed(ptr: Id) -> Object {
+    // SAFETY: the caller guarantees `ptr` is a valid object.
+    let owned = unsafe { objc_retain(ptr) };
+    // SAFETY: `owned` is the reference we just added, so the new `Object` owns exactly one.
+    unsafe { Object::from_owned(owned) }
 }
 
 /// Looks up a class by name, for example `"NSString"`. Returns null if it is not loaded.

@@ -20,6 +20,8 @@
 #[cfg(target_os = "macos")]
 mod device;
 #[cfg(target_os = "macos")]
+mod dispatch;
+#[cfg(target_os = "macos")]
 mod objc;
 #[cfg(target_os = "macos")]
 mod pipeline;
