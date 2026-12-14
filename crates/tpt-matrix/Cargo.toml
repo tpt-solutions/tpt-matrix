@@ -10,6 +10,9 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+readme = "README.md"
+keywords = ["gpu", "compute", "vulkan", "direct3d12", "shaders"]
+categories = ["rendering::graphics-api", "hardware-support"]
 publish = false
 
 [features]
