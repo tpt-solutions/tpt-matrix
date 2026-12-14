@@ -7,6 +7,15 @@
 use tpt_matrix_core::Error;
 use tpt_matrix_device::{Device, Instance, StorageBuffer};
 
+/// The tests in this file allocate GPU memory, and `many_buffers_span_blocks...` allocates
+/// about 160 MiB. Run in parallel, one test's allocation can exhaust the memory another needs,
+/// which shows up as `OutOfDeviceMemory`. The tests take this lock so they run one at a time.
+static GPU_SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn serial() -> std::sync::MutexGuard<'static, ()> {
+    GPU_SERIAL.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn device() -> Option<Device> {
     let instance = match Instance::new("tpt-matrix allocator tests") {
         Ok(instance) => instance,
@@ -26,6 +35,7 @@ fn device() -> Option<Device> {
 
 #[test]
 fn many_buffers_span_blocks_and_their_memory_is_reused() {
+    let _serial = serial();
     let Some(device) = device() else { return };
     const SIZE: u64 = 4 << 20; // 4 MiB each; 40 of them need more than one 64 MiB block
     const COUNT: usize = 40;
@@ -67,6 +77,7 @@ fn many_buffers_span_blocks_and_their_memory_is_reused() {
 
 #[test]
 fn buffers_keep_the_device_alive_after_the_device_handle_is_dropped() {
+    let _serial = serial();
     let Some(device) = device() else { return };
     let mut buf = StorageBuffer::new(&device, 1024).expect("buffer");
     drop(device);
@@ -79,6 +90,7 @@ fn buffers_keep_the_device_alive_after_the_device_handle_is_dropped() {
 
 #[test]
 fn oversized_allocation_fails_with_an_error_instead_of_crashing() {
+    let _serial = serial();
     let Some(device) = device() else { return };
     // 1 TiB will not fit any real GPU. The driver should refuse, and we must map that to an error.
     let result = StorageBuffer::new(&device, 1u64 << 40);
@@ -89,6 +101,7 @@ fn oversized_allocation_fails_with_an_error_instead_of_crashing() {
 
 #[test]
 fn zero_sized_and_mismatched_accesses_are_rejected() {
+    let _serial = serial();
     let Some(device) = device() else { return };
     assert!(matches!(
         StorageBuffer::new(&device, 0),

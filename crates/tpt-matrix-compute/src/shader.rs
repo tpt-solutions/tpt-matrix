@@ -87,6 +87,64 @@ impl Drop for ShaderModule {
 mod tests {
     use super::*;
 
+    /// Deterministic generator for the mutation tests (xorshift64*).
+    struct Rng(u64);
+
+    impl Rng {
+        fn new(seed: u64) -> Self {
+            Self(seed | 1)
+        }
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 >> 12;
+            self.0 ^= self.0 << 25;
+            self.0 ^= self.0 >> 27;
+            self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        }
+        fn below(&mut self, n: usize) -> usize {
+            (self.next() % n as u64) as usize
+        }
+    }
+
+    /// Applies one random edit to `bytes`: a bit flip, a byte overwrite, an aligned word
+    /// overwrite (which reaches header fields), a truncation, an insertion, or a copy of one
+    /// range over another.
+    fn mutate(bytes: &mut Vec<u8>, rng: &mut Rng) {
+        if bytes.len() < 4 {
+            bytes.push(rng.next() as u8);
+            return;
+        }
+        match rng.below(6) {
+            0 => {
+                let i = rng.below(bytes.len());
+                bytes[i] ^= 1 << rng.below(8);
+            }
+            1 => {
+                let i = rng.below(bytes.len());
+                bytes[i] = rng.next() as u8;
+            }
+            2 => {
+                let word = rng.below(bytes.len() / 4) * 4;
+                bytes[word..word + 4].copy_from_slice(&(rng.next() as u32).to_le_bytes());
+            }
+            3 => {
+                let n = rng.below(bytes.len());
+                bytes.truncate(n);
+            }
+            4 => {
+                let at = rng.below(bytes.len() + 1);
+                let extra: Vec<u8> = (0..1 + rng.below(16)).map(|_| rng.next() as u8).collect();
+                bytes.splice(at..at, extra);
+            }
+            _ => {
+                let len = 1 + rng.below(bytes.len().min(32));
+                let from = rng.below(bytes.len() - len + 1);
+                let to = rng.below(bytes.len() - len + 1);
+                let chunk = bytes[from..from + len].to_vec();
+                bytes[to..to + len].copy_from_slice(&chunk);
+            }
+        }
+    }
+
     fn header() -> Vec<u8> {
         let words = [SPIRV_MAGIC, 0x0001_0500, 0, 16, 0];
         words.iter().flat_map(|w| w.to_le_bytes()).collect()
@@ -129,5 +187,29 @@ mod tests {
             }
             let _ = validate_spirv(&bytes);
         }
+    }
+
+    /// Mutation fuzzing from a real module: a shipped blob with 1 to 4 random edits each.
+    /// The validator must return a result for every input, and an accepted input must keep
+    /// the word count and the magic number.
+    #[test]
+    fn mutated_real_module_never_panics() {
+        let base: &[u8] = include_bytes!("../shaders/add_arrays.spv");
+        assert!(validate_spirv(base).is_ok());
+        let mut rng = Rng::new(0x5EED_0001);
+        let mut accepted = 0usize;
+        for _ in 0..20_000 {
+            let mut bytes = base.to_vec();
+            for _ in 0..1 + rng.below(4) {
+                mutate(&mut bytes, &mut rng);
+            }
+            if let Ok(words) = validate_spirv(&bytes) {
+                accepted += 1;
+                assert_eq!(words.len() * 4, bytes.len());
+                assert_eq!(words[0], SPIRV_MAGIC);
+            }
+        }
+        // Edits that leave the header alone are still accepted, so the accepted path runs.
+        assert!(accepted > 0);
     }
 }
