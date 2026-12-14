@@ -2,7 +2,7 @@
 
 Written for: maintainers reviewing soundness of tpt-matrix.
 
-Status at the time of writing: 180 hand-written `unsafe` sites across the
+Status at the time of writing: 185 hand-written `unsafe` sites across the
 workspace, excluding the generated FFI (`crates/tpt-matrix-core/src/vulkan/sys.rs`).
 Each one has a SAFETY comment or a `# Safety` doc section. CI enforces this with
 `tools/ci/check_safety_comments.py`.
@@ -14,7 +14,7 @@ Each one has a SAFETY comment or a `# Safety` doc section. CI enforces this with
 | `tpt-matrix-core`        | 21    | dlopen / LoadLibrary bindings, Send/Sync for the loader   |
 | `tpt-matrix-device`      | 53    | Vulkan calls for instance, device, memory, buffers, images, samplers |
 | `tpt-matrix-compute`     | 43    | Vulkan calls for pipelines, descriptors, commands, fences, semaphores |
-| `tpt-matrix-dx12`        | 63    | Direct3D 12 COM calls: vtable dispatch, resources, command lists, fences (Windows only) |
+| `tpt-matrix-dx12`        | 68    | Direct3D 12 COM calls: vtable dispatch, resources, command lists, fences (Windows only) |
 
 The pure parts, `RegionAllocator` in `device/src/memory.rs` and the error and
 API-version helpers, contain no `unsafe`.
