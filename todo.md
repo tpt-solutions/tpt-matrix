@@ -115,7 +115,7 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 - [ ] Implement root signature and descriptor heap layout for buffers, images, samplers
 - [x] Implement fences and resource barriers for compute
 - [x] Write HLSL compute shaders for the add-arrays test; compile to DXIL with dxc offline; commit source and blob
-- [ ] Implement the DX12 side of the `Backend` trait
+- [x] Implement the DX12 side of the `Backend` trait (images and samplers still `Unsupported`)
 - [ ] Add Windows CI runner with DX12 tests (WARP or hardware)
 - [ ] Verify all Phase 2 tests pass on DX12
 
@@ -128,7 +128,7 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 - [x] Write offline shader build script under `tools/` (not `build.rs`) that regenerates blobs from sources
 - [x] Add CI check that committed blobs match a fresh rebuild from sources
 - [ ] Build a shared conformance test suite that runs on every backend
-- [ ] Add golden-output tests for numeric results (float tolerance rules defined)
+- [x] Add golden-output tests for numeric results (float tolerance rules defined)
 - [x] Document the shader authoring rules (GLSL, MSL, HLSL bindings and layout)
 
 **Phase exit:** shaders are reproducible, and the conformance suite passes on all three backends in CI.
