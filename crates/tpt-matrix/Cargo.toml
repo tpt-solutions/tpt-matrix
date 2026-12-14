@@ -14,13 +14,16 @@ publish = false
 
 [features]
 default = ["vulkan"]
-# Backends. Exactly one must be enabled.
+# Backends. At least one must be enabled.
 vulkan = ["tpt-matrix-device/vulkan", "tpt-matrix-compute/vulkan"]
+# Direct3D 12 compute, Windows only. Exposed as `tpt_matrix::dx12`; the top-level names stay on Vulkan.
+dx12 = ["dep:tpt-matrix-dx12"]
 
 [dependencies]
 tpt-matrix-core = { path = "../tpt-matrix-core" }
 tpt-matrix-device = { path = "../tpt-matrix-device", default-features = false }
 tpt-matrix-compute = { path = "../tpt-matrix-compute", default-features = false }
+tpt-matrix-dx12 = { path = "../tpt-matrix-dx12", optional = true }
 
 [lints]
 workspace = true

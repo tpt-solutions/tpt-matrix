@@ -87,6 +87,16 @@ fn _selected_backend_matches_facade() {
     check::<backend::Selected>();
 }
 
+/// The Direct3D 12 compute backend. Windows only. Enabled by the `dx12` feature.
+///
+/// It has the same type names as the Vulkan backend, but the top-level names above stay
+/// on Vulkan. Select this module explicitly to use D3D12. It does not implement storage
+/// images or samplers yet.
+#[cfg(feature = "dx12")]
+pub mod dx12 {
+    pub use tpt_matrix_dx12::*;
+}
+
 /// Low-level handles for interop with other Vulkan code. Not covered by SemVer.
 #[cfg(feature = "vulkan")]
 pub mod raw {
