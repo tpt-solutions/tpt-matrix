@@ -146,6 +146,10 @@ pub mod vt {
     pub const DEVICE_CREATE_ROOT_SIGNATURE: usize = 16;
     pub const DEVICE_CREATE_COMMITTED_RESOURCE: usize = 27;
     pub const DEVICE_CREATE_FENCE: usize = 36;
+    pub const DEVICE_GET_RESOURCE_ALLOCATION_INFO: usize = 25;
+
+    pub const FACTORY_ENUM_ADAPTERS1: usize = 12;
+    pub const ADAPTER1_GET_DESC1: usize = 10;
 
     pub const QUEUE_EXECUTE_COMMAND_LISTS: usize = 10;
     pub const QUEUE_SIGNAL: usize = 14;
@@ -210,6 +214,46 @@ pub struct ResourceBarrier {
     pub subresource: u32,
     pub state_before: u32,
     pub state_after: u32,
+}
+
+/// `DXGI_ERROR_NOT_FOUND`: `EnumAdapters1` ran past the last adapter.
+pub const DXGI_ERROR_NOT_FOUND: Hresult = 0x887A_0002_u32 as i32;
+
+/// `DXGI_ADAPTER_FLAG_SOFTWARE`: the adapter is a software renderer (WARP).
+pub const DXGI_ADAPTER_FLAG_SOFTWARE: u32 = 2;
+
+/// IDs for IDXGIFactory1 (dxgi.h).
+pub const IID_IDXGIFACTORY1: Guid = guid(
+    0x770a_ae78,
+    0xf26f,
+    0x4dba,
+    [0xa8, 0x29, 0x25, 0x3c, 0x83, 0xd1, 0xb3, 0x87],
+);
+
+/// `DXGI_ADAPTER_DESC1` (dxgi.h). Used for names and memory sizes.
+#[repr(C)]
+pub struct AdapterDesc1 {
+    pub description: [u16; 128],
+    pub vendor_id: u32,
+    pub device_id: u32,
+    pub sub_sys_id: u32,
+    pub revision: u32,
+    pub dedicated_video_memory: usize,
+    pub dedicated_system_memory: usize,
+    pub shared_system_memory: usize,
+    pub luid_low: u32,
+    pub luid_high: i32,
+    pub flags: u32,
+}
+
+/// `CreateDXGIFactory1`, exported by dxgi.dll.
+pub type CreateDxgiFactory1Fn = unsafe extern "system" fn(*const Guid, *mut Ptr) -> Hresult;
+
+/// `D3D12_RESOURCE_ALLOCATION_INFO`, returned by `GetResourceAllocationInfo`.
+#[repr(C)]
+pub struct AllocationInfo {
+    pub size_in_bytes: u64,
+    pub alignment: u64,
 }
 
 /// `D3D12_ROOT_PARAMETER`. The 16-byte union holds the descriptor table, constants

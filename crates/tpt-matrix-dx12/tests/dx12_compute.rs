@@ -237,3 +237,43 @@ fn bindings_are_validated() {
         "garbage accepted as DXIL"
     );
 }
+
+#[test]
+fn oversized_allocation_fails_with_an_error() {
+    let Some(device) = device() else { return };
+    // 1 TiB is far beyond device memory. The driver must refuse it with an error, not crash.
+    let result = StorageBuffer::new(&device, 1 << 40);
+    assert!(result.is_err(), "a 1 TiB buffer was created");
+}
+
+#[test]
+fn random_bytes_never_panic_the_dxil_check() {
+    let Some(device) = device() else { return };
+    // Deterministic pseudo-random inputs. Each one must produce a result, never a panic.
+    let mut state: u64 = 0x9E37_79B9_7F4A_7C15;
+    for round in 0..2000 {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        let len = (state % 96) as usize;
+        let mut bytes: Vec<u8> = (0..len).map(|i| (state >> ((i % 8) * 8)) as u8).collect();
+        if round % 2 == 0 && bytes.len() >= 4 {
+            bytes[..4].copy_from_slice(b"DXBC");
+        }
+        let _ = ShaderModule::from_dxil(&device, &bytes);
+    }
+}
+
+#[test]
+fn allocation_size_is_checked_before_the_driver_sees_it() {
+    let Some(device) = device() else { return };
+    // Small sizes must be accepted. A size the runtime cannot hold must be refused up front,
+    // without a driver call that could remove the device.
+    assert!(StorageBuffer::new(&device, 4096).is_ok());
+    assert!(matches!(
+        StorageBuffer::new(&device, 1 << 40),
+        Err(Error::AllocationFailed { .. })
+    ));
+    // The device must still be usable afterwards.
+    assert!(StorageBuffer::new(&device, 4096).is_ok());
+}

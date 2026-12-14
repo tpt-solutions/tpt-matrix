@@ -34,16 +34,28 @@ pub(crate) enum Keep {
     Pipeline(Arc<PipelineRes>),
 }
 
-/// The process-level handle. Loads `d3d12.dll` once.
+/// The process-level handle. Loads `d3d12.dll` and `dxgi.dll`, and enumerates adapters.
+///
+/// Field order matters. Fields drop in declaration order, so the COM pointer must be
+/// released before the library that holds its code is unloaded.
 pub struct Instance {
-    library: Arc<SharedLibrary>,
+    factory: ComPtr,
     create_device: D3d12CreateDeviceFn,
     serialize: D3d12SerializeRootSignatureFn,
+    _dxgi: Arc<SharedLibrary>,
+    _d3d12: Arc<SharedLibrary>,
 }
 
-/// A GPU that can run D3D12 compute work.
+/// A GPU that can run D3D12 compute work, as reported by DXGI.
+///
+/// The adapter keeps `dxgi.dll` loaded, so it stays valid after the instance is dropped.
 pub struct Adapter {
     name: String,
+    dedicated_video_memory: u64,
+    shared_system_memory: u64,
+    software: bool,
+    raw: ComPtr,
+    _dxgi: Arc<SharedLibrary>,
 }
 
 impl Adapter {
@@ -51,19 +63,25 @@ impl Adapter {
     pub fn name(&self) -> &str {
         &self.name
     }
+
+    /// Bytes of dedicated video memory. Zero for integrated or software adapters.
+    pub fn dedicated_video_memory(&self) -> u64 {
+        self.dedicated_video_memory
+    }
 }
 
 impl Instance {
-    /// Loads `d3d12.dll` and looks up the entry points this backend needs.
+    /// Loads `d3d12.dll` and `dxgi.dll`, and creates a DXGI factory for adapter enumeration.
     ///
     /// `application_name` is not used by D3D12. It is accepted so the signature
     /// matches the Vulkan backend.
     pub fn new(application_name: &str) -> Result<Self> {
         let _ = application_name;
-        let library = Arc::new(SharedLibrary::open(&["d3d12.dll"])?);
+        let d3d12 = Arc::new(SharedLibrary::open(&["d3d12.dll"])?);
+        let dxgi = Arc::new(SharedLibrary::open(&["dxgi.dll"])?);
         // SAFETY: the signatures match the Windows SDK declarations in d3d12.h.
         let create_device = unsafe {
-            library.symbol::<D3d12CreateDeviceFn>(
+            d3d12.symbol::<D3d12CreateDeviceFn>(
                 CStr::from_bytes_with_nul(b"D3D12CreateDevice\0").map_err(|_| {
                     Error::MissingFunction {
                         name: "D3D12CreateDevice",
@@ -76,7 +94,7 @@ impl Instance {
         })?;
         // SAFETY: see above.
         let serialize = unsafe {
-            library.symbol::<D3d12SerializeRootSignatureFn>(
+            d3d12.symbol::<D3d12SerializeRootSignatureFn>(
                 CStr::from_bytes_with_nul(b"D3D12SerializeRootSignature\0").map_err(|_| {
                     Error::MissingFunction {
                         name: "D3D12SerializeRootSignature",
@@ -87,31 +105,109 @@ impl Instance {
         .ok_or(Error::MissingFunction {
             name: "D3D12SerializeRootSignature",
         })?;
+        // SAFETY: the signature matches CreateDXGIFactory1 in dxgi.h.
+        let create_factory = unsafe {
+            dxgi.symbol::<ffi::CreateDxgiFactory1Fn>(
+                CStr::from_bytes_with_nul(b"CreateDXGIFactory1\0").map_err(|_| {
+                    Error::MissingFunction {
+                        name: "CreateDXGIFactory1",
+                    }
+                })?,
+            )
+        }
+        .ok_or(Error::MissingFunction {
+            name: "CreateDXGIFactory1",
+        })?;
+
+        let mut factory_raw: Ptr = core::ptr::null_mut();
+        // SAFETY: the out pointer is valid, and the IID is the one for IDXGIFactory1.
+        check("CreateDXGIFactory1", unsafe {
+            create_factory(&ffi::IID_IDXGIFACTORY1, &mut factory_raw)
+        })?;
         Ok(Self {
-            library,
+            factory: ComPtr::from_raw(factory_raw),
             create_device,
             serialize,
+            _dxgi: dxgi,
+            _d3d12: d3d12,
         })
     }
 
-    /// The adapters this backend can use. D3D12 gives one device here: the primary adapter.
+    /// Lists every adapter DXGI reports, including the software renderer if present.
     pub fn adapters(&self) -> Result<Vec<Adapter>> {
-        Ok(vec![Adapter {
-            name: "Direct3D 12 primary adapter".to_string(),
-        }])
+        let mut adapters = Vec::new();
+        let mut index = 0u32;
+        loop {
+            let mut raw: Ptr = core::ptr::null_mut();
+            // SAFETY: the factory is live; the out pointer is valid. Index 12 is EnumAdapters1.
+            let hr = unsafe {
+                let f: unsafe extern "system" fn(Ptr, u32, *mut Ptr) -> Hresult =
+                    method(self.factory.as_ptr(), ffi::vt::FACTORY_ENUM_ADAPTERS1);
+                f(self.factory.as_ptr(), index, &mut raw)
+            };
+            if hr == ffi::DXGI_ERROR_NOT_FOUND {
+                break;
+            }
+            check("IDXGIFactory1::EnumAdapters1", hr)?;
+            let raw = ComPtr::from_raw(raw);
+
+            let mut desc = ffi::AdapterDesc1 {
+                description: [0; 128],
+                vendor_id: 0,
+                device_id: 0,
+                sub_sys_id: 0,
+                revision: 0,
+                dedicated_video_memory: 0,
+                dedicated_system_memory: 0,
+                shared_system_memory: 0,
+                luid_low: 0,
+                luid_high: 0,
+                flags: 0,
+            };
+            // SAFETY: the adapter is live and `desc` is a valid out pointer. Index 10 is GetDesc1.
+            check("IDXGIAdapter1::GetDesc1", unsafe {
+                let f: unsafe extern "system" fn(Ptr, *mut ffi::AdapterDesc1) -> Hresult =
+                    method(raw.as_ptr(), ffi::vt::ADAPTER1_GET_DESC1);
+                f(raw.as_ptr(), &mut desc)
+            })?;
+            let end = desc
+                .description
+                .iter()
+                .position(|&c| c == 0)
+                .unwrap_or(desc.description.len());
+            adapters.push(Adapter {
+                name: String::from_utf16_lossy(&desc.description[..end]),
+                dedicated_video_memory: desc.dedicated_video_memory as u64,
+                shared_system_memory: desc.shared_system_memory as u64,
+                software: desc.flags & ffi::DXGI_ADAPTER_FLAG_SOFTWARE != 0,
+                raw,
+                _dxgi: self._dxgi.clone(),
+            });
+            index += 1;
+        }
+        Ok(adapters)
     }
 
-    /// The adapter to use when no choice is made.
+    /// The adapter to use when no choice is made: the hardware adapter with the most
+    /// dedicated video memory, or the software renderer if there is no hardware adapter.
     pub fn select_adapter(&self) -> Result<Adapter> {
-        self.adapters()?
-            .into_iter()
-            .next()
-            .ok_or(Error::NoSuitableDevice)
+        let mut adapters = self.adapters()?;
+        adapters.sort_by_key(|a| (a.software, std::cmp::Reverse(a.dedicated_video_memory)));
+        adapters.into_iter().next().ok_or(Error::NoSuitableDevice)
     }
 
-    /// Creates a device on the primary adapter. `_adapter` must come from this instance.
-    pub fn create_device(&self, _adapter: &Adapter) -> Result<Device> {
-        let inner = DeviceInner::new(self.library.clone(), self.create_device, self.serialize)?;
+    /// Creates a device on `adapter`.
+    pub fn create_device(&self, adapter: &Adapter) -> Result<Device> {
+        let budget = adapter
+            .dedicated_video_memory
+            .saturating_add(adapter.shared_system_memory);
+        let inner = DeviceInner::new(
+            adapter.raw.as_ptr(),
+            budget,
+            self._d3d12.clone(),
+            self.create_device,
+            self.serialize,
+        )?;
         Ok(Device {
             inner: Arc::new(inner),
         })
@@ -152,6 +248,8 @@ struct Helper {
 /// Device state shared by every resource and command buffer.
 pub(crate) struct DeviceInner {
     pub(crate) serialize: D3d12SerializeRootSignatureFn,
+    /// Largest single allocation the adapter can back: dedicated plus shared memory.
+    memory_budget: u64,
     pub(crate) device: ComPtr,
     queue: ComPtr,
     fence: ComPtr,
@@ -164,15 +262,17 @@ pub(crate) struct DeviceInner {
 
 impl DeviceInner {
     fn new(
+        adapter: Ptr,
+        memory_budget: u64,
         library: Arc<SharedLibrary>,
         create_device: D3d12CreateDeviceFn,
         serialize: D3d12SerializeRootSignatureFn,
     ) -> Result<Self> {
         let mut raw: Ptr = core::ptr::null_mut();
-        // SAFETY: a null adapter selects the primary one; the out pointer is valid.
+        // SAFETY: `adapter` is a live DXGI adapter that the caller keeps alive. The out pointer is valid.
         check("D3D12CreateDevice", unsafe {
             create_device(
-                core::ptr::null_mut(),
+                adapter,
                 D3D_FEATURE_LEVEL_11_0,
                 &ffi::IID_ID3D12DEVICE,
                 &mut raw,
@@ -225,6 +325,7 @@ impl DeviceInner {
 
         Ok(Self {
             serialize,
+            memory_budget,
             device,
             queue,
             fence,
@@ -381,6 +482,9 @@ impl DeviceInner {
         flags: u32,
         initial_state: u32,
     ) -> Result<ComPtr> {
+        if size > self.memory_budget {
+            return Err(Error::AllocationFailed { size });
+        }
         let heap = ffi::HeapProperties {
             heap_type,
             cpu_page_property: ffi::CPU_PAGE_PROPERTY_UNKNOWN,
@@ -401,6 +505,33 @@ impl DeviceInner {
             layout: ffi::TEXTURE_LAYOUT_ROW_MAJOR,
             flags,
         };
+        // Ask the runtime whether the size is valid before creating anything. An impossible size
+        // comes back as UINT64_MAX. Creating such a resource can take the device down, which
+        // would also affect other devices on the same adapter.
+        let mut info = ffi::AllocationInfo {
+            size_in_bytes: 0,
+            alignment: 0,
+        };
+        // SAFETY: the device is live and `desc` is valid for the call. The C vtable declaration
+        // in d3d12.h takes (This, RetVal, visibleMask, numResourceDescs, pResourceDescs), and the
+        // return buffer is `info`. Index 25 is GetResourceAllocationInfo.
+        unsafe {
+            let f: unsafe extern "system" fn(
+                Ptr,
+                *mut ffi::AllocationInfo,
+                u32,
+                u32,
+                *const ffi::ResourceDesc,
+            ) -> *mut ffi::AllocationInfo = method(
+                self.device.as_ptr(),
+                vt::DEVICE_GET_RESOURCE_ALLOCATION_INFO,
+            );
+            f(self.device.as_ptr(), &mut info, 1, 1, &desc);
+        }
+        if info.size_in_bytes == u64::MAX {
+            return Err(Error::AllocationFailed { size });
+        }
+
         let mut raw: Ptr = core::ptr::null_mut();
         // SAFETY: the device is live; `heap`, `desc` and the out pointer are valid for the call.
         // A null clear value is allowed for buffers.
