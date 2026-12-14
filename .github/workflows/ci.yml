@@ -59,17 +59,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Lavapipe (software Vulkan)
+        # The loader searches /usr/share/vulkan/icd.d by default. Do not pin the ICD file
+        # name: it changes between Mesa releases, and a missing file makes vkCreateInstance
+        # fail with VK_ERROR_INCOMPATIBLE_DRIVER (-9).
         run: |
           sudo apt-get update
           sudo apt-get install -y mesa-vulkan-drivers libvulkan1
-          echo "VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json" >> "$GITHUB_ENV"
-      - name: Diagnose Vulkan driver setup
+      - name: Check that a Lavapipe ICD is installed
         run: |
-          ls -l /usr/share/vulkan/icd.d/ || true
-          echo "VK_ICD_FILENAMES=${VK_ICD_FILENAMES:-<unset>}"
-          vulkaninfo --summary || true
+          ls -l /usr/share/vulkan/icd.d/
+          if ! ls /usr/share/vulkan/icd.d/ | grep -qi lvp; then
+            echo "error: no Lavapipe ICD in /usr/share/vulkan/icd.d" >&2
+            exit 1
+          fi
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo test --workspace
+      - run: cargo test --workspace --no-fail-fast
 
   generated-ffi-is-reproducible:
     runs-on: ubuntu-latest
