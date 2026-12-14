@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// Copyright (c) 2026 TPT Solutions
+
+//! # tpt-matrix
+//!
+//! A compute-first GPU substrate. It moves arrays into GPU memory, dispatches
+//! compute shaders, and reads results back. It does not draw, open windows, or
+//! present frames.
+//!
+//! The public API is the same for every backend. The backend is chosen with a
+//! Cargo feature (see [`backend`]).
+//!
+//! ```no_run
+//! use tpt_matrix::{
+//!     BindingKind, CommandPool, ComputePipeline, DescriptorSet, Fence, Instance, Resource,
+//!     ShaderModule, StorageBuffer, submit,
+//! };
+//! # fn main() -> tpt_matrix::Result<()> {
+//! let instance = Instance::new("example")?;
+//! let device = instance.create_device(&instance.select_adapter()?)?;
+//!
+//! let a = StorageBuffer::new(&device, 4096)?;
+//! let b = StorageBuffer::new(&device, 4096)?;
+//! let c = StorageBuffer::new(&device, 4096)?;
+//!
+//! let shader = ShaderModule::from_spirv(&device, tpt_matrix::shaders::ADD_ARRAYS_SPIRV)?;
+//! let bindings = [BindingKind::StorageBuffer; 3];
+//! let pipeline = ComputePipeline::new(&device, &shader, "main", &bindings)?;
+//! let set = DescriptorSet::new(
+//!     &pipeline,
+//!     &[Resource::StorageBuffer(&a), Resource::StorageBuffer(&b), Resource::StorageBuffer(&c)],
+//! )?;
+//!
+//! let pool = CommandPool::new(&device)?;
+//! let mut cb = pool.allocate()?;
+//! cb.record(|r| {
+//!     r.bind_pipeline(&pipeline);
+//!     r.bind_descriptor_set(&pipeline, &set)?;
+//!     r.dispatch(16, 1, 1);
+//!     Ok(())
+//! })?;
+//!
+//! let fence = Fence::new(&device)?;
+//! submit(std::slice::from_mut(&mut cb), &fence)?;
+//! fence.wait(std::time::Duration::from_secs(5))?;
+//! # Ok(())
+//! # }
+//! ```
+
+#![deny(unsafe_op_in_unsafe_fn)]
+
+#[cfg(not(feature = "vulkan"))]
+compile_error!("tpt-matrix needs a backend feature. Enable `vulkan` (the default).");
+
+/// Backend selection and the backend contract.
+pub mod backend {
+    pub use tpt_matrix_device::backend::*;
+}
+
+pub use tpt_matrix_compute::shaders;
+pub use tpt_matrix_compute::{
+    submit, submit_with, Barrier, BindingKind, CommandBuffer, CommandPool, ComputePipeline,
+    DescriptorSet, Fence, Recorder, Resource, Semaphore, ShaderModule,
+};
+pub use tpt_matrix_core::{Error, Result};
+pub use tpt_matrix_device::{
+    Adapter, AdapterKind, AddressMode, Device, Filter, GpuUse, ImageFormat, ImageLayout, Instance,
+    Sampler, SamplerDesc, StorageBuffer, StorageImage, UniformBuffer,
+};
+
+/// Low-level handles for interop with other Vulkan code. Not covered by SemVer.
+#[cfg(feature = "vulkan")]
+pub mod raw {
+    pub use tpt_matrix_core::vulkan::sys;
+    pub use tpt_matrix_device::vulkan::raw::Context;
+}
