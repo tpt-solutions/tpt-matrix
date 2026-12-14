@@ -21,12 +21,15 @@ default = ["vulkan"]
 vulkan = ["tpt-matrix-device/vulkan", "tpt-matrix-compute/vulkan"]
 # Direct3D 12 compute, Windows only. Exposed as `tpt_matrix::dx12`; the top-level names stay on Vulkan.
 dx12 = ["dep:tpt-matrix-dx12"]
+# Metal compute, macOS only. Exposed as `tpt_matrix::metal`; the top-level names stay on Vulkan.
+metal = ["dep:tpt-matrix-metal"]
 
 [dependencies]
 tpt-matrix-core = { path = "../tpt-matrix-core" }
 tpt-matrix-device = { path = "../tpt-matrix-device", default-features = false }
 tpt-matrix-compute = { path = "../tpt-matrix-compute", default-features = false }
 tpt-matrix-dx12 = { path = "../tpt-matrix-dx12", optional = true }
+tpt-matrix-metal = { path = "../tpt-matrix-metal", optional = true }
 
 [lints]
 workspace = true

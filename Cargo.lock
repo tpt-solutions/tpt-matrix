@@ -10,6 +10,7 @@ dependencies = [
  "tpt-matrix-core",
  "tpt-matrix-device",
  "tpt-matrix-dx12",
+ "tpt-matrix-metal",
 ]
 
 [[package]]

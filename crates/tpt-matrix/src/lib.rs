@@ -97,6 +97,15 @@ pub mod dx12 {
     pub use tpt_matrix_dx12::*;
 }
 
+/// The Metal compute backend. macOS only. Enabled by the `metal` feature.
+///
+/// Like the `dx12` module, it has the same type names as the Vulkan backend. Select this module
+/// explicitly to use Metal.
+#[cfg(feature = "metal")]
+pub mod metal {
+    pub use tpt_matrix_metal::*;
+}
+
 /// Low-level handles for interop with other Vulkan code. Not covered by SemVer.
 #[cfg(feature = "vulkan")]
 pub mod raw {
