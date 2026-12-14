@@ -110,11 +110,11 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 
 ## Phase 5: DX12 backend (Windows)
 
-- [ ] Generate DX12 COM and FFI bindings (D3D12, DXGI, D3DCompiler-free path)
-- [ ] Implement device, command queue, command allocator, and command list
+- [x] Generate DX12 COM and FFI bindings (D3D12, DXGI, D3DCompiler-free path)
+- [x] Implement device, command queue, command allocator, and command list
 - [ ] Implement root signature and descriptor heap layout for buffers, images, samplers
-- [ ] Implement fences and resource barriers for compute
-- [ ] Write HLSL compute shaders for the add-arrays test; compile to DXIL with dxc offline; commit source and blob
+- [x] Implement fences and resource barriers for compute
+- [x] Write HLSL compute shaders for the add-arrays test; compile to DXIL with dxc offline; commit source and blob
 - [ ] Implement the DX12 side of the `Backend` trait
 - [ ] Add Windows CI runner with DX12 tests (WARP or hardware)
 - [ ] Verify all Phase 2 tests pass on DX12
