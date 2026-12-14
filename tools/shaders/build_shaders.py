@@ -72,8 +72,14 @@ def dxc_version(tool):
     sys.exit("error: could not read the version from dxc -help")
 
 
+def source_hash(path):
+    # Normalize line endings: a Windows checkout has CRLF, a Linux checkout LF.
+    data = path.read_bytes().replace(b"\r\n", b"\n")
+    return hashlib.sha256(data).hexdigest()
+
+
 def source_hashes():
-    return {src.name: hashlib.sha256(src.read_bytes()).hexdigest() for src in sorted(DX12_DIR.glob("*.hlsl"))}
+    return {src.name: source_hash(src) for src in sorted(DX12_DIR.glob("*.hlsl"))}
 
 
 def read_build_info():
