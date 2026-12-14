@@ -35,8 +35,13 @@ pub const COMMAND_LIST_TYPE_DIRECT: u32 = 0;
 pub const HEAP_TYPE_DEFAULT: u32 = 1;
 pub const HEAP_TYPE_UPLOAD: u32 = 2;
 pub const HEAP_TYPE_READBACK: u32 = 3;
+pub const HEAP_TYPE_CUSTOM: u32 = 4;
 pub const CPU_PAGE_PROPERTY_UNKNOWN: u32 = 0;
+pub const CPU_PAGE_PROPERTY_WRITE_BACK: u32 = 3;
 pub const MEMORY_POOL_UNKNOWN: u32 = 0;
+pub const MEMORY_POOL_L0: u32 = 1;
+/// `D3D12_FEATURE_ARCHITECTURE`: reports unified memory and cache coherence.
+pub const FEATURE_ARCHITECTURE: u32 = 1;
 pub const HEAP_FLAG_NONE: u32 = 0;
 
 pub const RESOURCE_DIMENSION_BUFFER: u32 = 1;
@@ -143,6 +148,7 @@ pub mod vt {
     pub const DEVICE_CREATE_COMMAND_ALLOCATOR: usize = 9;
     pub const DEVICE_CREATE_COMPUTE_PIPELINE_STATE: usize = 11;
     pub const DEVICE_CREATE_COMMAND_LIST: usize = 12;
+    pub const DEVICE_CHECK_FEATURE_SUPPORT: usize = 13;
     pub const DEVICE_CREATE_ROOT_SIGNATURE: usize = 16;
     pub const DEVICE_CREATE_COMMITTED_RESOURCE: usize = 27;
     pub const DEVICE_CREATE_FENCE: usize = 36;
@@ -196,6 +202,15 @@ pub struct HeapProperties {
     pub memory_pool_preference: u32,
     pub creation_node_mask: u32,
     pub visible_node_mask: u32,
+}
+
+/// `D3D12_FEATURE_DATA_ARCHITECTURE`. Each field is a Windows BOOL (4 bytes).
+#[repr(C)]
+pub struct FeatureDataArchitecture {
+    pub node_index: u32,
+    pub tile_based_renderer: i32,
+    pub uma: i32,
+    pub cache_coherent_uma: i32,
 }
 
 #[repr(C)]

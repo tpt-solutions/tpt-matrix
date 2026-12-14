@@ -250,6 +250,9 @@ pub(crate) struct DeviceInner {
     pub(crate) serialize: D3d12SerializeRootSignatureFn,
     /// Largest single allocation the adapter can back: dedicated plus shared memory.
     memory_budget: u64,
+    /// True when storage buffers can live in host-visible memory the GPU reads directly:
+    /// the adapter is unified (UMA) and cache-coherent. Otherwise they use staging copies.
+    host_coherent_storage: bool,
     pub(crate) device: ComPtr,
     queue: ComPtr,
     fence: ComPtr,
@@ -258,6 +261,31 @@ pub(crate) struct DeviceInner {
     state: Mutex<SubmitState>,
     helper: Mutex<Helper>,
     _library: Arc<SharedLibrary>,
+}
+
+/// Asks the runtime whether the device is unified and cache-coherent. Only then can the
+/// CPU write storage buffers in place. Without cache coherence the CPU and GPU could see
+/// different bytes, so those adapters keep the staging-copy path.
+fn query_host_coherent_storage(device: &ComPtr) -> Result<bool> {
+    let mut arch = ffi::FeatureDataArchitecture {
+        node_index: 0,
+        tile_based_renderer: 0,
+        uma: 0,
+        cache_coherent_uma: 0,
+    };
+    // SAFETY: the device is live. The data pointer and size describe `arch`, which lives
+    // for the call. Index 13 is ID3D12Device::CheckFeatureSupport.
+    check("ID3D12Device::CheckFeatureSupport", unsafe {
+        let f: unsafe extern "system" fn(Ptr, u32, *mut std::ffi::c_void, u32) -> Hresult =
+            method(device.as_ptr(), vt::DEVICE_CHECK_FEATURE_SUPPORT);
+        f(
+            device.as_ptr(),
+            ffi::FEATURE_ARCHITECTURE,
+            (&mut arch as *mut ffi::FeatureDataArchitecture).cast(),
+            core::mem::size_of::<ffi::FeatureDataArchitecture>() as u32,
+        )
+    })?;
+    Ok(arch.uma != 0 && arch.cache_coherent_uma != 0)
 }
 
 impl DeviceInner {
@@ -279,6 +307,7 @@ impl DeviceInner {
             )
         })?;
         let device = ComPtr::from_raw(raw);
+        let host_coherent_storage = query_host_coherent_storage(&device)?;
 
         let desc = CommandQueueDesc {
             command_queue_type: COMMAND_LIST_TYPE_DIRECT,
@@ -326,6 +355,7 @@ impl DeviceInner {
         Ok(Self {
             serialize,
             memory_budget,
+            host_coherent_storage,
             device,
             queue,
             fence,
@@ -338,6 +368,11 @@ impl DeviceInner {
             helper: Mutex::new(Helper { allocator, list }),
             _library: library,
         })
+    }
+
+    /// Whether storage buffers may use host-visible memory directly (see the field docs).
+    pub(crate) fn host_coherent_storage(&self) -> bool {
+        self.host_coherent_storage
     }
 
     /// The value the GPU has completed up to.
@@ -485,10 +520,17 @@ impl DeviceInner {
         if size > self.memory_budget {
             return Err(Error::AllocationFailed { size });
         }
+        // A custom heap is system memory that both the CPU and the GPU can reach. It is
+        // used only where the adapter is unified and cache-coherent (see `host_coherent_storage`).
+        let (cpu_page_property, memory_pool_preference) = if heap_type == ffi::HEAP_TYPE_CUSTOM {
+            (ffi::CPU_PAGE_PROPERTY_WRITE_BACK, ffi::MEMORY_POOL_L0)
+        } else {
+            (ffi::CPU_PAGE_PROPERTY_UNKNOWN, ffi::MEMORY_POOL_UNKNOWN)
+        };
         let heap = ffi::HeapProperties {
             heap_type,
-            cpu_page_property: ffi::CPU_PAGE_PROPERTY_UNKNOWN,
-            memory_pool_preference: ffi::MEMORY_POOL_UNKNOWN,
+            cpu_page_property,
+            memory_pool_preference,
             creation_node_mask: 1,
             visible_node_mask: 1,
         };

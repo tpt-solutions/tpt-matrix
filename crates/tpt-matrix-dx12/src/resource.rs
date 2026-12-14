@@ -17,9 +17,10 @@ use tpt_matrix_core::{Error, Result};
 use crate::command::{copy_region, transition};
 use crate::device::{Device, DeviceInner, Keep};
 use crate::ffi::{
-    self, method, vt, ComPtr, Ptr, Range, HEAP_TYPE_DEFAULT, HEAP_TYPE_READBACK, HEAP_TYPE_UPLOAD,
-    RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, RESOURCE_FLAG_NONE, RESOURCE_STATE_COPY_DEST,
-    RESOURCE_STATE_COPY_SOURCE, RESOURCE_STATE_GENERIC_READ, RESOURCE_STATE_UNORDERED_ACCESS,
+    self, method, vt, ComPtr, Ptr, Range, HEAP_TYPE_CUSTOM, HEAP_TYPE_DEFAULT, HEAP_TYPE_READBACK,
+    HEAP_TYPE_UPLOAD, RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, RESOURCE_FLAG_NONE,
+    RESOURCE_STATE_COPY_DEST, RESOURCE_STATE_COPY_SOURCE, RESOURCE_STATE_GENERIC_READ,
+    RESOURCE_STATE_UNORDERED_ACCESS,
 };
 
 /// Constant buffer views must be 256-byte aligned and sized.
@@ -164,11 +165,18 @@ impl StorageBuffer {
         }
         // Root UAVs are accessed as 32-bit words, so the allocation is padded to a word.
         let alloc = size.div_ceil(4) * 4;
+        // Unified, cache-coherent adapters: the host maps the buffer and writes it in place.
+        // Everywhere else the buffer stays in device-local memory behind staging copies.
+        let heap_type = if device.inner.host_coherent_storage() {
+            HEAP_TYPE_CUSTOM
+        } else {
+            HEAP_TYPE_DEFAULT
+        };
         let res = BufferRes::create(
             &device.inner,
             size,
             alloc,
-            HEAP_TYPE_DEFAULT,
+            heap_type,
             RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
             RESOURCE_STATE_UNORDERED_ACCESS,
         )?;
@@ -195,6 +203,21 @@ impl StorageBuffer {
             return Ok(());
         }
         self.res.check_host_access()?;
+
+        if self.res.mapped.is_some() {
+            // Host-visible storage: write in place. The GPU is idle (checked above).
+            let base = self.res.mapped_ptr()?;
+            // SAFETY: the range was checked against the size, the mapping covers the
+            // allocation, and `data` does not overlap driver memory.
+            unsafe {
+                core::ptr::copy_nonoverlapping(
+                    data.as_ptr(),
+                    base.add(offset as usize),
+                    data.len(),
+                );
+            }
+            return Ok(());
+        }
 
         let staging = Arc::new(BufferRes::create(
             &self.res.device,
@@ -256,6 +279,20 @@ impl StorageBuffer {
             return Ok(());
         }
         self.res.check_host_access()?;
+
+        if self.res.mapped.is_some() {
+            // Host-visible storage: read in place. The GPU is idle (checked above).
+            let base = self.res.mapped_ptr()?;
+            // SAFETY: as in `write_bytes`; `out` is a distinct Rust slice.
+            unsafe {
+                core::ptr::copy_nonoverlapping(
+                    base.add(offset as usize),
+                    out.as_mut_ptr(),
+                    out.len(),
+                );
+            }
+            return Ok(());
+        }
 
         let readback = Arc::new(BufferRes::create(
             &self.res.device,

@@ -63,7 +63,7 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 ## Phase 2: Memory and command abstraction
 
 - [x] Write pure-Rust VRAM sub-allocator (no `gpu-allocator`)
-- [ ] Support zero-copy host mapping where the OS and driver allow it
+- [ ] Support zero-copy host mapping where the OS and driver allow it (Vulkan done; DX12 UMA path written but unverified, see `docs/zero-copy.md`)
 - [x] Implement UniformBuffer
 - [x] Implement storage images (compute read/write, no render targets)
 - [x] Implement samplers
