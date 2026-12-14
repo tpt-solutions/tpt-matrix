@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Copyright (c) 2026 TPT Solutions
+
+[package]
+name = "tpt-matrix-compute"
+description = "tpt-matrix compute layer (compute-first GPU substrate)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[features]
+default = ["vulkan"]
+vulkan = ["tpt-matrix-device/vulkan"]
+
+[dependencies]
+tpt-matrix-core = { path = "../tpt-matrix-core" }
+tpt-matrix-device = { path = "../tpt-matrix-device" }
+
+[lints]
+workspace = true

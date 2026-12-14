@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// Copyright (c) 2026 TPT Solutions
+//
+// Writes x + y * width into a 32-bit float storage image. Used to test image bindings.
+// Compile offline: glslc --target-env=vulkan1.2 -O fill_image.comp -o fill_image.spv
+#version 450
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(r32f, set = 0, binding = 0) uniform writeonly image2D target;
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = imageSize(target);
+    if (p.x < size.x && p.y < size.y) {
+        imageStore(target, p, vec4(float(p.x + p.y * size.x), 0.0, 0.0, 0.0));
+    }
+}
