@@ -63,7 +63,7 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 ## Phase 2: Memory and command abstraction
 
 - [x] Write pure-Rust VRAM sub-allocator (no `gpu-allocator`)
-- [ ] Support zero-copy host mapping where the OS and driver allow it (Vulkan done; DX12 UMA path written but unverified, see `docs/zero-copy.md`)
+- [x] Support zero-copy host mapping where the OS and driver allow it (Vulkan done; DX12 UMA path verified on a UMA adapter, Intel UHD 770, see `docs/zero-copy.md`)
 - [x] Implement UniformBuffer
 - [x] Implement storage images (compute read/write, no render targets)
 - [x] Implement samplers
@@ -112,10 +112,10 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 
 - [x] Generate DX12 COM and FFI bindings (D3D12, DXGI, D3DCompiler-free path)
 - [x] Implement device, command queue, command allocator, and command list
-- [ ] Implement root signature and descriptor heap layout for buffers, images, samplers
+- [x] Implement root signature and descriptor heap layout for buffers, images, samplers (buffers as root UAV/CBV, images and samplers as descriptor tables in shader-visible heaps)
 - [x] Implement fences and resource barriers for compute
 - [x] Write HLSL compute shaders for the add-arrays test; compile to DXIL with dxc offline; commit source and blob
-- [x] Implement the DX12 side of the `Backend` trait (images and samplers still `Unsupported`)
+- [x] Implement the DX12 side of the `Backend` trait (images, samplers, and semaphores included)
 - [x] Add Windows CI runner with DX12 tests (WARP or hardware)
 - [ ] Verify all Phase 2 tests pass on DX12
 
