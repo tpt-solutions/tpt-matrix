@@ -63,6 +63,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y mesa-vulkan-drivers libvulkan1
           echo "VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json" >> "$GITHUB_ENV"
+      - name: Diagnose Vulkan driver setup
+        run: |
+          ls -l /usr/share/vulkan/icd.d/ || true
+          echo "VK_ICD_FILENAMES=${VK_ICD_FILENAMES:-<unset>}"
+          vulkaninfo --summary || true
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --workspace
 
