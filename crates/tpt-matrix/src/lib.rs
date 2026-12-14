@@ -68,6 +68,25 @@ pub use tpt_matrix_device::{
     Sampler, SamplerDesc, StorageBuffer, StorageImage, UniformBuffer,
 };
 
+/// Compile-time check that the selected backend supplies exactly the types the
+/// facade re-exports. A backend that renames or drops one of them stops the build
+/// here, not in user code. Never called.
+#[allow(dead_code)]
+fn _selected_backend_matches_facade() {
+    fn check<
+        B: backend::Backend<
+            Instance = Instance,
+            Device = Device,
+            StorageBuffer = StorageBuffer,
+            UniformBuffer = UniformBuffer,
+            StorageImage = StorageImage,
+            Sampler = Sampler,
+        >,
+    >() {
+    }
+    check::<backend::Selected>();
+}
+
 /// Low-level handles for interop with other Vulkan code. Not covered by SemVer.
 #[cfg(feature = "vulkan")]
 pub mod raw {
