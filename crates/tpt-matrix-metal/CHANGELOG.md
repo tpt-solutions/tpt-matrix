@@ -10,4 +10,6 @@ not yet published; the workspace changelog is [../../CHANGELOG.md](../../CHANGEL
 
 - Scaffold for the Metal backend (macOS only). Hand-written Objective-C runtime bindings
   (`objc_msgSend` casts, selectors, retain and release) and the system default `MTLDevice`.
+- Command queues (`newCommandQueue`) and shared-storage buffers (`newBufferWithLength:options:`)
+  with bounds-checked host reads and writes.
 - Not yet run on macOS hardware.

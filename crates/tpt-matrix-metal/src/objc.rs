@@ -67,6 +67,21 @@ pub unsafe fn send0<R>(receiver: Id, selector: Sel) -> R {
     unsafe { f(receiver, selector) }
 }
 
+/// Sends a message with two arguments and reads back a result of type `R`.
+///
+/// # Safety
+///
+/// `receiver` must be a valid object (or null), and `selector` must name a method taking
+/// exactly two arguments of types `A` and `B` and returning `R`.
+pub unsafe fn send2<A, B, R>(receiver: Id, selector: Sel, a: A, b: B) -> R {
+    type Fn2<A, B, R> = unsafe extern "C" fn(Id, Sel, A, B) -> R;
+    // SAFETY: the cast only changes the function-pointer type. The caller guarantees the
+    // method signature matches `A`, `B` and `R`.
+    let f: Fn2<A, B, R> = unsafe { std::mem::transmute(objc_msgSend as *const c_void) };
+    // SAFETY: the caller guarantees `receiver` and `selector` match this call.
+    unsafe { f(receiver, selector, a, b) }
+}
+
 /// An owned Objective-C reference. Dropping it releases the reference.
 pub struct Object {
     ptr: Id,
