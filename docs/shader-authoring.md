@@ -127,7 +127,12 @@ Binding rules (the same slot numbers as the Vulkan side):
 - `[numthreads(x, y, z)]` sets the workgroup size, as the GLSL `local_size` does.
 - Storage images and samplers are not implemented on this backend yet.
 
-The DXIL blobs are deterministic for a given dxc version. `--check` compares bytes.
+The DXIL blobs are deterministic for a given dxc version. The build writes
+`shaders/build-info.json` with the dxc version and a hash of each source. When the
+dxc in use matches that version, `--check` compares bytes. When it does not (CI's
+Windows SDK can be newer than the one used locally), `--check` verifies that each
+source compiles and still matches its recorded hash, and reports the difference.
+Rebuild the blobs and `build-info.json` with one dxc and commit them together.
 
 ## Metal (planned, not implemented)
 

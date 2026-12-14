@@ -17,13 +17,18 @@ Compilers are found in this order:
   dxc:   --dxc PATH, the DXC environment variable, PATH, then the Windows SDK.
          The SDK copy is preferred because it ships with the dxil.dll signer.
 
-The compile flags are fixed here so every blob comes from one command. The check
-compares bytes, so it depends on the compiler version. Use the same compiler
-release everywhere.
+The compile flags are fixed here so every blob comes from one command. DXIL bytes
+depend on the dxc release, so the HLSL build records the dxc version and a hash of
+each source in crates/tpt-matrix-dx12/shaders/build-info.json. When the dxc in use
+has a different version from the recorded one, --check does not compare bytes. It
+checks that each source still compiles and still matches its recorded hash, and
+reports the difference. Rebuild with the same dxc to get a byte-exact check.
 """
 
 import argparse
 import glob
+import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -34,6 +39,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 VULKAN_DIR = ROOT / "crates" / "tpt-matrix-compute" / "shaders"
 DX12_DIR = ROOT / "crates" / "tpt-matrix-dx12" / "shaders"
+BUILD_INFO = DX12_DIR / "build-info.json"
 GLSL_FLAGS = ["--target-env=vulkan1.2", "-O"]
 HLSL_FLAGS = ["-T", "cs_6_0", "-E", "main"]
 
@@ -55,6 +61,25 @@ def find_dxc(explicit):
     if kits:
         return kits[-1]
     return shutil.which("dxc")
+
+
+def dxc_version(tool):
+    """The release line from `dxc -help`, e.g. 'dxcompiler.dll: 1.6 - ...; dxil.dll: ...'."""
+    result = subprocess.run([tool, "-help"], capture_output=True, text=True)
+    for line in (result.stdout + result.stderr).splitlines():
+        if line.startswith("Version:"):
+            return line.removeprefix("Version:").strip()
+    sys.exit("error: could not read the version from dxc -help")
+
+
+def source_hashes():
+    return {src.name: hashlib.sha256(src.read_bytes()).hexdigest() for src in sorted(DX12_DIR.glob("*.hlsl"))}
+
+
+def read_build_info():
+    if not BUILD_INFO.exists():
+        return None
+    return json.loads(BUILD_INFO.read_text(encoding="utf-8"))
 
 
 def run_compiler(tool, args, source, output):
@@ -109,14 +134,32 @@ def main():
         for src, out, tool, flags in planned:
             run_compiler(tool, flags, src, out)
             print(f"wrote {out.relative_to(ROOT).as_posix()} ({out.stat().st_size} bytes)")
+        if dxc and "hlsl" in only:
+            info = {"dxc": dxc_version(dxc), "sources": source_hashes()}
+            BUILD_INFO.write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
+            print(f"wrote {BUILD_INFO.relative_to(ROOT).as_posix()}")
         return
+
+    # Byte comparison is only meaningful with the compiler that built the committed blobs.
+    info = read_build_info() if dxc and "hlsl" in only else None
+    dxc_differs = bool(dxc) and (info is None or info["dxc"] != dxc_version(dxc))
+    if dxc_differs:
+        recorded = info["dxc"] if info else "none recorded"
+        print(f"note: dxc differs from the one that built the blobs ({recorded}).")
+        print("      DXIL bytes are checked against recorded source hashes instead.")
 
     stale = []
     with tempfile.TemporaryDirectory() as tmp:
         for src, committed, tool, flags in planned:
             fresh = Path(tmp) / (src.stem + committed.suffix)
             run_compiler(tool, flags, src, fresh)
-            if not committed.exists() or committed.read_bytes() != fresh.read_bytes():
+            if not committed.exists():
+                stale.append(committed.relative_to(ROOT).as_posix())
+            elif tool == dxc and dxc_differs:
+                # The source must compile (checked above) and must match the hash recorded at build time.
+                if info is None or info["sources"].get(src.name) != source_hashes()[src.name]:
+                    stale.append(committed.relative_to(ROOT).as_posix())
+            elif committed.read_bytes() != fresh.read_bytes():
                 stale.append(committed.relative_to(ROOT).as_posix())
     if stale:
         print("stale blobs (rebuild with build_shaders.py and commit):")

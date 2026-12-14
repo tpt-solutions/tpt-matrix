@@ -1,0 +1,7 @@
+{
+  "dxc": "dxcompiler.dll: 1.6 - 1.6.2112.16 (e8295973c); dxil.dll: 1.6(101.6.2112.13)",
+  "sources": {
+    "add_arrays.hlsl": "62c0fce536a38085089b8cae9df956c94f05f059331bc1b928537e7db890361b",
+    "scale_uniform.hlsl": "0c72336f3b72d2595d8ca7ea1b9399df4ec1823914f2448c1a0f2e4a8942ebf5"
+  }
+}
