@@ -34,4 +34,8 @@ pub use shader::ShaderModule;
 pub mod shaders {
     /// `c[i] = a[i] + b[i]` for 1024 floats, with local size 64. Three storage buffers.
     pub const ADD_ARRAYS_SPIRV: &[u8] = include_bytes!("../shaders/add_arrays.spv");
+    /// Writes `x + y * width` into an `r32f` storage image. Local size 8x8.
+    pub const FILL_IMAGE_SPIRV: &[u8] = include_bytes!("../shaders/fill_image.spv");
+    /// `dst[i] = src[i] * params.factor` for 1024 floats, with local size 64. One uniform, two storage buffers.
+    pub const SCALE_UNIFORM_SPIRV: &[u8] = include_bytes!("../shaders/scale_uniform.spv");
 }
