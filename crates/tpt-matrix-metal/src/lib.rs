@@ -9,7 +9,7 @@
 //!
 //! Implemented: the system default device, command queues, shared-storage buffers, storage
 //! images, samplers, MSL compiled at run time into compute pipelines, descriptor sets, command
-//! recording (`CommandPool`, `CommandBuffer`, `Recorder`), fences, and `submit`. Not yet
+//! recording (`CommandPool`, `CommandBuffer`, `Recorder`), fences, `submit`, and `submit_with`. Not yet
 //! implemented: the offline `.metallib` build and semaphores. See `todo.md`, Phase 4.
 //!
 //! Barriers and image layout transitions do not exist here. Metal tracks hazards between
@@ -34,9 +34,11 @@ mod objc;
 mod pipeline;
 #[cfg(target_os = "macos")]
 mod resource;
+#[cfg(target_os = "macos")]
+mod semaphore;
 
 #[cfg(target_os = "macos")]
-pub use command::{submit, CommandBuffer, CommandPool, Recorder};
+pub use command::{submit, submit_with, CommandBuffer, CommandPool, Recorder};
 #[cfg(target_os = "macos")]
 pub use device::{Buffer, CommandQueue, Device, Instance};
 #[cfg(target_os = "macos")]
@@ -50,6 +52,8 @@ pub use pipeline::{
 };
 #[cfg(target_os = "macos")]
 pub use resource::{Sampler, StorageBuffer, StorageImage, UniformBuffer};
+#[cfg(target_os = "macos")]
+pub use semaphore::Semaphore;
 #[cfg(target_os = "macos")]
 pub use tpt_matrix_core::{Error, Result};
 pub use tpt_matrix_device::{AddressMode, Filter, ImageFormat, ImageLayout, SamplerDesc};

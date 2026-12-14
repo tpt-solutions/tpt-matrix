@@ -20,6 +20,7 @@ pub struct Device {
 #[derive(Clone)]
 pub struct CommandQueue {
     raw: Object,
+    device_key: usize,
 }
 
 /// A shared-storage Metal buffer (`MTLBuffer`). Host reads and writes go straight to the
@@ -64,6 +65,11 @@ impl Device {
     /// The device's default command queue. Used for work the public API runs synchronously.
     pub(crate) fn queue(&self) -> &CommandQueue {
         &self.queue
+    }
+
+    /// Identifies this device, so objects made on it can be checked against it.
+    pub(crate) fn key(&self) -> usize {
+        self.raw.as_ptr() as usize
     }
 
     /// The underlying `MTLDevice` object, owned by this device.
@@ -142,10 +148,18 @@ fn command_queue_for(device: &Object) -> Result<CommandQueue> {
     }
     // SAFETY: `ptr` is non-null and owned, per the `new` rule above.
     let raw = unsafe { Object::from_owned(ptr) };
-    Ok(CommandQueue { raw })
+    Ok(CommandQueue {
+        raw,
+        device_key: device.as_ptr() as usize,
+    })
 }
 
 impl CommandQueue {
+    /// Identifies the device this queue belongs to.
+    pub(crate) fn device_key(&self) -> usize {
+        self.device_key
+    }
+
     /// Returns the underlying `MTLCommandQueue` pointer. The queue still owns it.
     pub fn as_ptr(&self) -> Id {
         self.raw.as_ptr()

@@ -9,9 +9,11 @@ use tpt_matrix_core::{Error, Result};
 
 use crate::device::{CommandQueue, Device};
 use crate::dispatch::{encode_copy, encode_dispatch, Bound};
-use crate::objc::Object;
+use crate::fence::Fence;
+use crate::objc::{self, Id, Object};
 use crate::pipeline::{ComputePipeline, DescriptorSet};
 use crate::resource::StorageBuffer;
+use crate::semaphore::Semaphore;
 
 /// One recorded operation.
 enum Op {
@@ -185,14 +187,146 @@ impl<'a> Recorder<'a> {
 ///
 /// If encoding one buffer fails, the earlier ones are already committed. Metal cannot cancel
 /// committed work, so a failed `submit` does not roll anything back.
-pub fn submit(commands: &mut [CommandBuffer], fence: &crate::Fence) -> Result<()> {
-    let mut last = None;
-    for command in commands.iter() {
-        let cmd = command.queue.commit(|cmd| command.encode_into(cmd))?;
-        last = Some(cmd);
+pub fn submit(commands: &mut [CommandBuffer], fence: &Fence) -> Result<()> {
+    submit_with(commands, &[], &[], fence)
+}
+
+/// Like [`submit`], but first waits on `waits` and signals `signals` when the buffers finish.
+///
+/// Waits are encoded at the start of the first command buffer, and signals at the end of the
+/// last. A semaphore in `waits` must be signaled, and a semaphore in `signals` must not be. No
+/// semaphore may appear in both lists, or twice in one list. Every semaphore must belong to the
+/// device of the command buffers.
+///
+/// The checks run before anything is committed. If encoding fails after a commit, the
+/// semaphore states are rolled back, but committed work cannot be cancelled.
+pub fn submit_with(
+    commands: &mut [CommandBuffer],
+    waits: &[&Semaphore],
+    signals: &[&Semaphore],
+    fence: &Fence,
+) -> Result<()> {
+    if commands.is_empty() {
+        return Err(Error::InvalidArgument("no command buffers to submit"));
     }
-    if let Some(cmd) = last {
-        fence.track(cmd);
+    let device_key = commands[0].queue.device_key();
+    if commands.iter().any(|c| c.queue.device_key() != device_key)
+        || waits
+            .iter()
+            .chain(signals)
+            .any(|s| s.device_key != device_key)
+    {
+        return Err(Error::InvalidArgument(
+            "command buffers and semaphores must belong to one device",
+        ));
     }
-    Ok(())
+    for (i, w) in waits.iter().enumerate() {
+        if waits[i + 1..].iter().any(|b| std::ptr::eq(*w, *b)) {
+            return Err(Error::InvalidArgument(
+                "a semaphore may be waited on once per submission",
+            ));
+        }
+    }
+    for (i, a) in signals.iter().enumerate() {
+        let twice = signals[i + 1..].iter().any(|b| std::ptr::eq(*a, *b));
+        let waited = waits.iter().any(|w| std::ptr::eq(*a, *w));
+        if twice || waited {
+            return Err(Error::InvalidArgument(
+                "a semaphore may be signaled once, and not waited on in the same submission",
+            ));
+        }
+    }
+    let mut wait_values = Vec::with_capacity(waits.len());
+    for w in waits {
+        let state = w.state.borrow();
+        if !state.signaled {
+            return Err(Error::InvalidArgument(
+                "a waited semaphore has not been signaled",
+            ));
+        }
+        wait_values.push(state.last);
+    }
+    for s in signals {
+        if s.state.borrow().signaled {
+            return Err(Error::InvalidArgument(
+                "a signaled semaphore must be waited on before it is signaled again",
+            ));
+        }
+    }
+
+    // Claim: waits consume their signal, and each signal takes the next value. Keep the old
+    // states so a failed encode can put them back.
+    let mut saved: Vec<(&Semaphore, bool, u64)> = Vec::with_capacity(waits.len() + signals.len());
+    for w in waits {
+        let mut state = w.state.borrow_mut();
+        saved.push((w, state.signaled, state.last));
+        state.signaled = false;
+    }
+    let mut signal_values = Vec::with_capacity(signals.len());
+    for s in signals {
+        let mut state = s.state.borrow_mut();
+        saved.push((s, state.signaled, state.last));
+        state.last += 1;
+        state.signaled = true;
+        signal_values.push(state.last);
+    }
+
+    let last_index = commands.len() - 1;
+    let encoded: Result<Option<Object>> = (|| {
+        let mut last = None;
+        for (index, command) in commands.iter().enumerate() {
+            let cmd = command.queue.commit(|cmd| {
+                if index == 0 {
+                    for (w, value) in waits.iter().zip(&wait_values) {
+                        // SAFETY: `cmd` is an open command buffer and `w.event` is a valid
+                        // `MTLSharedEvent`. `encodeWaitForEvent:value:` takes an `id` and a
+                        // `uint64_t` and returns nothing.
+                        unsafe {
+                            objc::send2::<Id, u64, ()>(
+                                cmd.as_ptr(),
+                                objc::sel("encodeWaitForEvent:value:"),
+                                w.event.as_ptr(),
+                                *value,
+                            );
+                        }
+                    }
+                }
+                command.encode_into(cmd)?;
+                if index == last_index {
+                    for (s, value) in signals.iter().zip(&signal_values) {
+                        // SAFETY: `cmd` is an open command buffer and `s.event` is a valid
+                        // `MTLSharedEvent`. `encodeSignalEvent:value:` takes an `id` and a
+                        // `uint64_t` and returns nothing.
+                        unsafe {
+                            objc::send2::<Id, u64, ()>(
+                                cmd.as_ptr(),
+                                objc::sel("encodeSignalEvent:value:"),
+                                s.event.as_ptr(),
+                                *value,
+                            );
+                        }
+                    }
+                }
+                Ok(())
+            })?;
+            last = Some(cmd);
+        }
+        Ok(last)
+    })();
+
+    match encoded {
+        Ok(Some(cmd)) => {
+            fence.track(cmd);
+            Ok(())
+        }
+        Ok(None) => Ok(()),
+        Err(err) => {
+            for (sem, signaled, last) in saved {
+                let mut state = sem.state.borrow_mut();
+                state.signaled = signaled;
+                state.last = last;
+            }
+            Err(err)
+        }
+    }
 }
