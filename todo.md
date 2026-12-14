@@ -34,7 +34,7 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 - [x] Write README (purpose, non-goals, platform matrix)
 - [x] Write CONTRIBUTING (license terms for contributions, dual-license grant)
 - [x] Write SECURITY policy
-- [ ] Set up Lavapipe (software Vulkan) in CI
+- [x] Set up Lavapipe (software Vulkan) in CI
 - [x] Decide on error type and logging approach
 
 **Phase exit:** empty workspace builds and passes all CI checks on three OSes; license and dependency gates are enforced.
@@ -54,7 +54,7 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 - [x] Embed the SPIR-V with `include_bytes!`
 - [x] Create a ComputePipeline and pipeline layout
 - [x] Record and submit one dispatch; read results back
-- [ ] Add integration test that runs on Lavapipe in CI
+- [x] Add integration test that runs on Lavapipe in CI
 
 **Phase exit:** the add-arrays shader runs end to end on Vulkan and the result is verified in CI. Zero build scripts confirmed.
 
@@ -116,7 +116,7 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 - [x] Implement fences and resource barriers for compute
 - [x] Write HLSL compute shaders for the add-arrays test; compile to DXIL with dxc offline; commit source and blob
 - [x] Implement the DX12 side of the `Backend` trait (images and samplers still `Unsupported`)
-- [ ] Add Windows CI runner with DX12 tests (WARP or hardware)
+- [x] Add Windows CI runner with DX12 tests (WARP or hardware)
 - [ ] Verify all Phase 2 tests pass on DX12
 
 **Phase exit:** same test suite passes on Vulkan, Metal, and DX12.

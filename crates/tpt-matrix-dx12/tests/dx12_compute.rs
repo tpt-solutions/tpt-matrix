@@ -155,14 +155,16 @@ fn host_access_is_refused_while_the_gpu_uses_the_buffer() {
     let fence = Fence::new(&device).expect("fence");
     submit(std::slice::from_mut(&mut cb), &fence).expect("submit");
 
-    // The GPU may already be done, so the refusal is only required while it is pending.
-    let pending = !fence.is_signaled().expect("query");
-    let result = a.write_f32(&[2.0; N]);
-    if pending {
-        assert!(
-            matches!(result, Err(Error::InUse)),
-            "expected InUse while pending, got {result:?}"
-        );
+    // The GPU may finish at any moment, so the write may legitimately race with completion.
+    // The invariant is: the only error allowed is InUse, and a write that succeeds must
+    // have happened after the GPU finished (completion never goes backwards).
+    match a.write_f32(&[2.0; N]) {
+        Err(Error::InUse) => {}
+        Ok(()) => assert!(
+            fence.is_signaled().expect("query"),
+            "a write succeeded while the GPU was still using the buffer"
+        ),
+        Err(other) => panic!("unexpected error while the GPU uses the buffer: {other:?}"),
     }
     fence.wait(TIMEOUT).expect("wait");
     a.write_f32(&[2.0; N])
