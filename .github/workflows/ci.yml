@@ -92,5 +92,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install glslc
         run: sudo apt-get update && sudo apt-get install -y glslc
-      - name: Rebuild shaders and compare with committed blobs
-        run: python3 tools/shaders/build_shaders.py --check
+      - name: Rebuild GLSL shaders and compare with committed SPIR-V
+        run: python3 tools/shaders/build_shaders.py --check --only glsl
+
+  dx12-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Rebuild HLSL shaders and compare with committed DXIL (dxc from the Windows SDK)
+        run: python tools/shaders/build_shaders.py --check --only hlsl
+      - name: DX12 tests (hardware or the Windows software adapter; tests skip if no device)
+        run: cargo test -p tpt-matrix-dx12
