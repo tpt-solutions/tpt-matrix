@@ -13,6 +13,7 @@ pub type Sel = *const c_void;
 
 #[link(name = "objc")]
 extern "C" {
+    fn objc_getClass(name: *const std::ffi::c_char) -> Id;
     fn sel_registerName(name: *const std::ffi::c_char) -> Sel;
     fn objc_retain(obj: Id) -> Id;
     fn objc_release(obj: Id);
@@ -65,6 +66,53 @@ pub unsafe fn send0<R>(receiver: Id, selector: Sel) -> R {
     let f: Fn0<R> = unsafe { std::mem::transmute(objc_msgSend as *const c_void) };
     // SAFETY: the caller guarantees `receiver` and `selector` match this call.
     unsafe { f(receiver, selector) }
+}
+
+/// Sends a message with one argument and reads back a result of type `R`.
+///
+/// # Safety
+///
+/// `receiver` must be a valid object (or null), and `selector` must name a method taking
+/// exactly one argument of type `A` and returning `R`.
+pub unsafe fn send1<A, R>(receiver: Id, selector: Sel, a: A) -> R {
+    type Fn1<A, R> = unsafe extern "C" fn(Id, Sel, A) -> R;
+    // SAFETY: the cast only changes the function-pointer type. The caller guarantees the
+    // method signature matches `A` and `R`.
+    let f: Fn1<A, R> = unsafe { std::mem::transmute(objc_msgSend as *const c_void) };
+    // SAFETY: the caller guarantees `receiver` and `selector` match this call.
+    unsafe { f(receiver, selector, a) }
+}
+
+/// Adds one reference to `obj` and returns it.
+///
+/// # Safety
+///
+/// `obj` must be a valid object pointer that is alive for the duration of the call.
+pub unsafe fn retain(obj: Id) -> Id {
+    // SAFETY: the caller guarantees `obj` is a valid object.
+    unsafe { objc_retain(obj) }
+}
+
+/// Looks up a class by name, for example `"NSString"`. Returns null if it is not loaded.
+pub fn class(name: &str) -> Id {
+    let c = CString::new(name).expect("class names contain no NUL bytes");
+    // SAFETY: `c` is a valid NUL-terminated string for the duration of the call.
+    unsafe { objc_getClass(c.as_ptr()) }
+}
+
+/// Sends a message with three arguments and reads back a result of type `R`.
+///
+/// # Safety
+///
+/// `receiver` must be a valid object (or null), and `selector` must name a method taking
+/// exactly three arguments of types `A`, `B` and `C` and returning `R`.
+pub unsafe fn send3<A, B, C, R>(receiver: Id, selector: Sel, a: A, b: B, c: C) -> R {
+    type Fn3<A, B, C, R> = unsafe extern "C" fn(Id, Sel, A, B, C) -> R;
+    // SAFETY: the cast only changes the function-pointer type. The caller guarantees the
+    // method signature matches `A`, `B`, `C` and `R`.
+    let f: Fn3<A, B, C, R> = unsafe { std::mem::transmute(objc_msgSend as *const c_void) };
+    // SAFETY: the caller guarantees `receiver` and `selector` match this call.
+    unsafe { f(receiver, selector, a, b, c) }
 }
 
 /// Sends a message with two arguments and reads back a result of type `R`.

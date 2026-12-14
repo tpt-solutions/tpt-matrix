@@ -42,6 +42,11 @@ impl Device {
         Ok(Self { raw })
     }
 
+    /// The underlying `MTLDevice` object, owned by this device.
+    pub(crate) fn raw(&self) -> &Object {
+        &self.raw
+    }
+
     /// The device name, as reported by `-[MTLDevice name]`.
     pub fn name(&self) -> Result<String> {
         // SAFETY: `raw` is a valid `MTLDevice`, and `name` is a zero-argument property

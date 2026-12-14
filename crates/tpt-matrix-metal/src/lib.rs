@@ -7,8 +7,10 @@
 //! still builds everywhere. It links to the Objective-C runtime and the Metal framework
 //! at build time; there is no build script and no bindgen step.
 //!
-//! Implemented so far: the Objective-C message-send bindings and the system default
-//! `MTLDevice`. Everything else is still to come (see `todo.md`, Phase 4).
+//! Implemented so far: Objective-C message-send bindings, the system default `MTLDevice`,
+//! command queues, shared-storage buffers, and compute pipelines built from MSL source at run
+//! time (`ADD_ARRAYS_MSL`). Dispatch, encoders and the `.metallib` build are still to come
+//! (see `todo.md`, Phase 4).
 //!
 //! Status: this scaffold type-checks for `x86_64-apple-darwin` from any host, but has not
 //! been run on macOS hardware. Treat every call as unverified until the macOS CI job runs.
@@ -19,8 +21,12 @@
 mod device;
 #[cfg(target_os = "macos")]
 mod objc;
+#[cfg(target_os = "macos")]
+mod pipeline;
 
 #[cfg(target_os = "macos")]
-pub use device::Device;
+pub use device::{Buffer, CommandQueue, Device};
+#[cfg(target_os = "macos")]
+pub use pipeline::{ComputePipeline, Function, Library, ADD_ARRAYS_MSL};
 #[cfg(target_os = "macos")]
 pub use tpt_matrix_core::{Error, Result};

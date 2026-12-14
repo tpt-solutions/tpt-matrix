@@ -12,4 +12,6 @@ not yet published; the workspace changelog is [../../CHANGELOG.md](../../CHANGEL
   (`objc_msgSend` casts, selectors, retain and release) and the system default `MTLDevice`.
 - Command queues (`newCommandQueue`) and shared-storage buffers (`newBufferWithLength:options:`)
   with bounds-checked host reads and writes.
+- MSL source compiled at run time into a library, function and compute pipeline. The
+  `add_arrays` kernel ships as `shaders/add_arrays.metal`.
 - Not yet run on macOS hardware.
