@@ -9,18 +9,19 @@
 //! directly. Both record the last submission that used them, and host access returns
 //! [`Error::InUse`] until the GPU has passed that submission.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
 
 use tpt_matrix_core::{Error, Result};
+use tpt_matrix_device::{ImageFormat, ImageLayout, SamplerDesc};
 
 use crate::command::{copy_region, transition};
 use crate::device::{Device, DeviceInner, Keep};
 use crate::ffi::{
     self, method, vt, ComPtr, Ptr, Range, HEAP_TYPE_CUSTOM, HEAP_TYPE_DEFAULT, HEAP_TYPE_READBACK,
     HEAP_TYPE_UPLOAD, RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, RESOURCE_FLAG_NONE,
-    RESOURCE_STATE_COPY_DEST, RESOURCE_STATE_COPY_SOURCE, RESOURCE_STATE_GENERIC_READ,
-    RESOURCE_STATE_UNORDERED_ACCESS,
+    RESOURCE_STATE_COMMON, RESOURCE_STATE_COPY_DEST, RESOURCE_STATE_COPY_SOURCE,
+    RESOURCE_STATE_GENERIC_READ, RESOURCE_STATE_UNORDERED_ACCESS,
 };
 
 /// Constant buffer views must be 256-byte aligned and sized.
@@ -418,10 +419,105 @@ impl UniformBuffer {
     }
 }
 
-/// Storage images are not implemented for Direct3D 12 yet. This type has no values, so
-/// no image can be created.
-pub enum StorageImage {}
+/// The GPU-side state of one 2D image, shared by the public wrapper and pending work.
+pub(crate) struct ImageRes {
+    pub(crate) resource: ComPtr,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) format: ImageFormat,
+    /// The state after the last transition recorded for this image. Used when a transition
+    /// names [`ImageLayout::Undefined`] as its source.
+    pub(crate) state: AtomicU32,
+    pub(crate) device: Arc<DeviceInner>,
+}
 
-/// Samplers are not implemented for Direct3D 12 yet. This type has no values, so no
-/// sampler can be created.
-pub enum Sampler {}
+/// The DXGI format for each storage image format.
+pub(crate) fn dxgi_format(format: ImageFormat) -> u32 {
+    match format {
+        ImageFormat::R32Float => ffi::DXGI_FORMAT_R32_FLOAT,
+        ImageFormat::Rgba32Float => ffi::DXGI_FORMAT_R32G32B32A32_FLOAT,
+        ImageFormat::Rgba8Unorm => ffi::DXGI_FORMAT_R8G8B8A8_UNORM,
+    }
+}
+
+/// The resource state for each layout a transition can name.
+pub(crate) fn layout_state(layout: ImageLayout) -> Option<u32> {
+    match layout {
+        ImageLayout::Undefined => None,
+        ImageLayout::General => Some(RESOURCE_STATE_UNORDERED_ACCESS),
+        ImageLayout::TransferSrc => Some(RESOURCE_STATE_COPY_SOURCE),
+        ImageLayout::TransferDst => Some(RESOURCE_STATE_COPY_DEST),
+    }
+}
+
+/// A 2D image that compute shaders read and write as an unordered access view.
+#[derive(Clone)]
+pub struct StorageImage {
+    pub(crate) res: Arc<ImageRes>,
+}
+
+impl StorageImage {
+    /// Creates a `width` x `height` image in the default heap. It starts in
+    /// [`ImageLayout::Undefined`]. Record a transition before the first use.
+    pub fn new(device: &Device, width: u32, height: u32, format: ImageFormat) -> Result<Self> {
+        if width == 0 || height == 0 {
+            return Err(Error::InvalidArgument(
+                "image width and height must be non-zero",
+            ));
+        }
+        let resource = device.inner.create_texture(
+            width,
+            height,
+            dxgi_format(format),
+            RESOURCE_STATE_COMMON,
+        )?;
+        Ok(Self {
+            res: Arc::new(ImageRes {
+                resource,
+                width,
+                height,
+                format,
+                state: AtomicU32::new(RESOURCE_STATE_COMMON),
+                device: device.inner.clone(),
+            }),
+        })
+    }
+
+    /// Width in pixels.
+    pub fn width(&self) -> u32 {
+        self.res.width
+    }
+
+    /// Height in pixels.
+    pub fn height(&self) -> u32 {
+        self.res.height
+    }
+
+    /// Pixel format.
+    pub fn format(&self) -> ImageFormat {
+        self.res.format
+    }
+}
+
+/// A sampler. Direct3D 12 keeps samplers in descriptor heaps, so this holds the
+/// description and each [`crate::DescriptorSet`] writes it into its own heap.
+#[derive(Clone)]
+pub struct Sampler {
+    pub(crate) device: Arc<DeviceInner>,
+    pub(crate) desc: SamplerDesc,
+}
+
+impl Sampler {
+    /// Creates a sampler on `device`.
+    pub fn new(device: &Device, desc: SamplerDesc) -> Result<Self> {
+        Ok(Self {
+            device: device.inner.clone(),
+            desc,
+        })
+    }
+
+    /// The sampler's configuration.
+    pub fn desc(&self) -> SamplerDesc {
+        self.desc
+    }
+}

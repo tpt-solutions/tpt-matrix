@@ -68,6 +68,34 @@ pub const PIPELINE_STATE_FLAG_NONE: u32 = 0;
 pub const COMMAND_QUEUE_FLAG_NONE: u32 = 0;
 pub const FENCE_FLAG_NONE: u32 = 0;
 
+// Images, samplers and descriptor heaps.
+pub const RESOURCE_DIMENSION_TEXTURE2D: u32 = 3;
+pub const TEXTURE_LAYOUT_UNKNOWN: u32 = 0;
+pub const RESOURCE_STATE_COMMON: u32 = 0;
+pub const DXGI_FORMAT_R32_FLOAT: u32 = 41;
+pub const DXGI_FORMAT_R32G32B32A32_FLOAT: u32 = 2;
+pub const DXGI_FORMAT_R8G8B8A8_UNORM: u32 = 28;
+/// Row pitch and copy offsets for texture copies must be multiples of 256 and 512 bytes.
+pub const TEXTURE_DATA_PITCH_ALIGNMENT: u32 = 256;
+
+pub const DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV: u32 = 0;
+pub const DESCRIPTOR_HEAP_TYPE_SAMPLER: u32 = 1;
+pub const DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE: u32 = 1;
+pub const ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE: u32 = 0;
+pub const DESCRIPTOR_RANGE_TYPE_UAV: u32 = 1;
+pub const DESCRIPTOR_RANGE_TYPE_SAMPLER: u32 = 3;
+pub const DESCRIPTOR_RANGE_OFFSET_APPEND: u32 = 0xFFFF_FFFF;
+pub const UAV_DIMENSION_TEXTURE2D: u32 = 4;
+pub const TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX: u32 = 0;
+pub const TEXTURE_COPY_TYPE_PLACED_FOOTPRINT: u32 = 1;
+pub const FILTER_MIN_MAG_MIP_POINT: u32 = 0;
+pub const FILTER_MIN_MAG_MIP_LINEAR: u32 = 0x15;
+pub const TEXTURE_ADDRESS_MODE_WRAP: u32 = 1;
+pub const TEXTURE_ADDRESS_MODE_CLAMP: u32 = 3;
+pub const COMPARISON_FUNC_NEVER: u32 = 1;
+/// `D3D12_FLOAT32_MAX`, the largest LOD clamp.
+pub const FLOAT32_MAX: f32 = 3.402_823_5e38;
+
 /// A GUID, laid out as in Windows.
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -136,6 +164,12 @@ pub const IID_ID3D12PIPELINESTATE: Guid = guid(
     0x4c6f,
     [0xa8, 0x28, 0xac, 0xe9, 0x48, 0x62, 0x24, 0x45],
 );
+pub const IID_ID3D12DESCRIPTORHEAP: Guid = guid(
+    0x8efb471d,
+    0x616c,
+    0x4f49,
+    [0x90, 0xf7, 0x12, 0x7b, 0xb7, 0x63, 0xfa, 0x51],
+);
 
 /// Vtable indices. IUnknown is 0..=2, ID3D12Object adds 3..=6, and ID3D12DeviceChild adds
 /// `GetDevice` at 7. Each interface lists its own methods after its base's.
@@ -149,16 +183,25 @@ pub mod vt {
     pub const DEVICE_CREATE_COMPUTE_PIPELINE_STATE: usize = 11;
     pub const DEVICE_CREATE_COMMAND_LIST: usize = 12;
     pub const DEVICE_CHECK_FEATURE_SUPPORT: usize = 13;
+    pub const DEVICE_CREATE_DESCRIPTOR_HEAP: usize = 14;
+    pub const DEVICE_GET_DESCRIPTOR_HANDLE_INCREMENT_SIZE: usize = 15;
     pub const DEVICE_CREATE_ROOT_SIGNATURE: usize = 16;
+    pub const DEVICE_CREATE_UNORDERED_ACCESS_VIEW: usize = 19;
+    pub const DEVICE_CREATE_SAMPLER: usize = 22;
+    pub const DEVICE_GET_RESOURCE_ALLOCATION_INFO: usize = 25;
     pub const DEVICE_CREATE_COMMITTED_RESOURCE: usize = 27;
     pub const DEVICE_CREATE_FENCE: usize = 36;
-    pub const DEVICE_GET_RESOURCE_ALLOCATION_INFO: usize = 25;
+
+    /// `ID3D12DescriptorHeap` methods start after `ID3D12DeviceChild::GetDevice` (index 7).
+    pub const HEAP_GET_CPU_HANDLE_FOR_START: usize = 9;
+    pub const HEAP_GET_GPU_HANDLE_FOR_START: usize = 10;
 
     pub const FACTORY_ENUM_ADAPTERS1: usize = 12;
     pub const ADAPTER1_GET_DESC1: usize = 10;
 
     pub const QUEUE_EXECUTE_COMMAND_LISTS: usize = 10;
     pub const QUEUE_SIGNAL: usize = 14;
+    pub const QUEUE_WAIT: usize = 15;
 
     pub const ALLOCATOR_RESET: usize = 8;
 
@@ -166,9 +209,12 @@ pub mod vt {
     pub const LIST_RESET: usize = 10;
     pub const LIST_DISPATCH: usize = 14;
     pub const LIST_COPY_BUFFER_REGION: usize = 15;
+    pub const LIST_COPY_TEXTURE_REGION: usize = 16;
     pub const LIST_SET_PIPELINE_STATE: usize = 25;
     pub const LIST_RESOURCE_BARRIER: usize = 26;
+    pub const LIST_SET_DESCRIPTOR_HEAPS: usize = 28;
     pub const LIST_SET_COMPUTE_ROOT_SIGNATURE: usize = 29;
+    pub const LIST_SET_COMPUTE_ROOT_DESCRIPTOR_TABLE: usize = 31;
     pub const LIST_SET_COMPUTE_ROOT_CBV: usize = 37;
     pub const LIST_SET_COMPUTE_ROOT_UAV: usize = 41;
 
@@ -296,6 +342,31 @@ impl RootParameter {
             _pad1: 0,
         }
     }
+
+    /// A descriptor table over `ranges`. The union holds `NumDescriptorRanges` at offset 8
+    /// and `pDescriptorRanges` at offset 16, which is where `shader_register` and
+    /// `_union_tail` sit in this layout. The ranges must outlive the serialize call.
+    pub fn descriptor_table(ranges: &[DescriptorRange]) -> Self {
+        Self {
+            parameter_type: ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
+            _pad0: 0,
+            shader_register: ranges.len() as u32,
+            register_space: 0,
+            _union_tail: ranges.as_ptr() as usize as u64,
+            shader_visibility: SHADER_VISIBILITY_ALL,
+            _pad1: 0,
+        }
+    }
+}
+
+/// `D3D12_DESCRIPTOR_RANGE`: one run of descriptors in a table.
+#[repr(C)]
+pub struct DescriptorRange {
+    pub range_type: u32,
+    pub num_descriptors: u32,
+    pub base_shader_register: u32,
+    pub register_space: u32,
+    pub offset_in_descriptors: u32,
 }
 
 #[repr(C)]
@@ -305,6 +376,59 @@ pub struct RootSignatureDesc {
     pub num_static_samplers: u32,
     pub static_samplers: *const c_void,
     pub flags: u32,
+}
+
+/// `D3D12_DESCRIPTOR_HEAP_DESC`.
+#[repr(C)]
+pub struct DescriptorHeapDesc {
+    pub heap_type: u32,
+    pub num_descriptors: u32,
+    pub flags: u32,
+    pub node_mask: u32,
+}
+
+/// `D3D12_UNORDERED_ACCESS_VIEW_DESC`. The union is 32 bytes, the size of its largest
+/// member (the buffer view). Only the 2D texture member is used here.
+#[repr(C)]
+pub struct UavDesc {
+    pub format: u32,
+    pub view_dimension: u32,
+    pub union_words: [u64; 4],
+}
+
+/// `D3D12_SAMPLER_DESC`.
+#[repr(C)]
+pub struct D3dSamplerDesc {
+    pub filter: u32,
+    pub address_u: u32,
+    pub address_v: u32,
+    pub address_w: u32,
+    pub mip_lod_bias: f32,
+    pub max_anisotropy: u32,
+    pub comparison_func: u32,
+    pub border_color: [f32; 4],
+    pub min_lod: f32,
+    pub max_lod: f32,
+}
+
+/// `D3D12_SUBRESOURCE_FOOTPRINT` plus the buffer offset, as used by a placed copy.
+#[repr(C)]
+pub struct PlacedFootprint {
+    pub offset: u64,
+    pub format: u32,
+    pub width: u32,
+    pub height: u32,
+    pub depth: u32,
+    pub row_pitch: u32,
+}
+
+/// `D3D12_TEXTURE_COPY_LOCATION`. The union is the placed footprint, which is the
+/// only member used here.
+#[repr(C)]
+pub struct TextureCopyLocation {
+    pub resource: Ptr,
+    pub location_type: u32,
+    pub placed: PlacedFootprint,
 }
 
 #[repr(C)]
@@ -462,3 +586,43 @@ impl Drop for Event {
 unsafe impl Send for Event {}
 // SAFETY: see the Send impl above.
 unsafe impl Sync for Event {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tpt_matrix_core::Error;
+
+    #[test]
+    fn removed_device_maps_to_device_lost() {
+        for hr in [
+            DXGI_ERROR_DEVICE_REMOVED,
+            DXGI_ERROR_DEVICE_HUNG,
+            DXGI_ERROR_DEVICE_RESET,
+        ] {
+            assert!(
+                matches!(check("test", hr), Err(Error::DeviceLost)),
+                "hr {hr:#x}"
+            );
+        }
+    }
+
+    #[test]
+    fn out_of_memory_maps_to_out_of_device_memory() {
+        assert!(matches!(
+            check("test", E_OUTOFMEMORY),
+            Err(Error::OutOfDeviceMemory)
+        ));
+    }
+
+    #[test]
+    fn other_failures_keep_the_api_name_and_code() {
+        match check("ID3D12Device::Test", -2_147_024_809) {
+            Err(Error::Backend { api, code }) => {
+                assert_eq!(api, "ID3D12Device::Test");
+                assert_eq!(code, -2_147_024_809);
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        assert!(check("test", S_OK).is_ok());
+    }
+}

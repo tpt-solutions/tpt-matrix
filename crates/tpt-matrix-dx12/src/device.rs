@@ -25,6 +25,14 @@ use crate::ffi::{
 use crate::pipeline::PipelineRes;
 use crate::resource::BufferRes;
 
+/// Semaphore fences that one submission waits on and then signals. Each entry is a fence
+/// pointer and the value it waits for or signals.
+#[derive(Default)]
+pub(crate) struct QueueSync {
+    pub(crate) waits: Vec<(Ptr, u64)>,
+    pub(crate) signals: Vec<(Ptr, u64)>,
+}
+
 /// A keepalive for a resource that pending GPU work may still use.
 #[derive(Clone)]
 pub(crate) enum Keep {
@@ -32,6 +40,15 @@ pub(crate) enum Keep {
     /// Held only so the pipeline outlives the work that uses it.
     #[allow(dead_code)]
     Pipeline(Arc<PipelineRes>),
+    /// A texture the work reads or writes. Held only so it outlives the work.
+    #[allow(dead_code)]
+    Image(Arc<crate::resource::ImageRes>),
+    /// A descriptor heap the work reads through its tables. Held only so it outlives the work.
+    #[allow(dead_code)]
+    Heap(Arc<crate::pipeline::HeapRes>),
+    /// A semaphore the work waits on or signals. Held only so its fence outlives the work.
+    #[allow(dead_code)]
+    Semaphore(Arc<crate::fence::SemaphoreRes>),
 }
 
 /// The process-level handle. Loads `d3d12.dll` and `dxgi.dll`, and enumerates adapters.
@@ -67,6 +84,11 @@ impl Adapter {
     /// Bytes of dedicated video memory. Zero for integrated or software adapters.
     pub fn dedicated_video_memory(&self) -> u64 {
         self.dedicated_video_memory
+    }
+
+    /// True for the software renderer (WARP), false for a hardware adapter.
+    pub fn is_software(&self) -> bool {
+        self.software
     }
 }
 
@@ -223,6 +245,12 @@ impl Device {
     /// Blocks until all submitted GPU work has finished.
     pub fn wait_idle(&self) -> Result<()> {
         self.inner.wait_idle()
+    }
+
+    /// True when storage buffers are host-visible and written in place (the adapter is
+    /// unified and cache-coherent). False when host writes go through a staging copy.
+    pub fn uses_in_place_storage(&self) -> bool {
+        self.inner.host_coherent_storage()
     }
 }
 
@@ -440,8 +468,9 @@ impl DeviceInner {
     }
 
     /// Executes closed command lists on the queue, signals the fence, and keeps `keeps`
-    /// alive until the fence passes the returned value.
-    pub(crate) fn execute(&self, lists: &[Ptr], keeps: Vec<Keep>) -> Result<u64> {
+    /// alive until the fence passes the returned value. `sync` holds the semaphore waits
+    /// placed before the lists and the semaphore signals placed after them.
+    pub(crate) fn execute(&self, lists: &[Ptr], keeps: Vec<Keep>, sync: &QueueSync) -> Result<u64> {
         let mut state = self.lock_state();
         state.next_value += 1;
         let value = state.next_value;
@@ -452,11 +481,28 @@ impl DeviceInner {
                     .store(value, std::sync::atomic::Ordering::Release);
             }
         }
+        // SAFETY: the queue and the semaphore fences are live (kept by `keeps`). Index 15 is
+        // ID3D12CommandQueue::Wait.
+        for &(fence, value) in &sync.waits {
+            check("ID3D12CommandQueue::Wait", unsafe {
+                let f: unsafe extern "system" fn(Ptr, Ptr, u64) -> Hresult =
+                    method(self.queue.as_ptr(), vt::QUEUE_WAIT);
+                f(self.queue.as_ptr(), fence, value)
+            })?;
+        }
         // SAFETY: the queue and lists are live, and every list is closed.
         unsafe {
             let f: unsafe extern "system" fn(Ptr, u32, *const Ptr) =
                 method(self.queue.as_ptr(), vt::QUEUE_EXECUTE_COMMAND_LISTS);
             f(self.queue.as_ptr(), lists.len() as u32, lists.as_ptr());
+        }
+        for &(fence, value) in &sync.signals {
+            // SAFETY: the queue and the semaphore fence are live. Index 14 is Signal.
+            check("ID3D12CommandQueue::Signal (semaphore)", unsafe {
+                let f: unsafe extern "system" fn(Ptr, Ptr, u64) -> Hresult =
+                    method(self.queue.as_ptr(), vt::QUEUE_SIGNAL);
+                f(self.queue.as_ptr(), fence, value)
+            })?;
         }
         // SAFETY: the queue and fence are live.
         check("ID3D12CommandQueue::Signal", unsafe {
@@ -504,7 +550,7 @@ impl DeviceInner {
         recorded?;
         closed?;
         let list = helper.list.as_ptr();
-        let value = self.execute(&[list], keeps)?;
+        let value = self.execute(&[list], keeps, &QueueSync::default())?;
         drop(helper);
         self.wait_value(value, None)
     }
@@ -520,6 +566,56 @@ impl DeviceInner {
         if size > self.memory_budget {
             return Err(Error::AllocationFailed { size });
         }
+        let desc = ffi::ResourceDesc {
+            dimension: ffi::RESOURCE_DIMENSION_BUFFER,
+            alignment: 0,
+            width: size,
+            height: 1,
+            depth_or_array_size: 1,
+            mip_levels: 1,
+            format: ffi::DXGI_FORMAT_UNKNOWN,
+            sample_count: 1,
+            sample_quality: 0,
+            layout: ffi::TEXTURE_LAYOUT_ROW_MAJOR,
+            flags,
+        };
+        self.create_committed(&desc, heap_type, initial_state, size)
+    }
+
+    /// Creates a 2D texture in the default heap, usable as an unordered access view.
+    pub(crate) fn create_texture(
+        &self,
+        width: u32,
+        height: u32,
+        format: u32,
+        initial_state: u32,
+    ) -> Result<ComPtr> {
+        let desc = ffi::ResourceDesc {
+            dimension: ffi::RESOURCE_DIMENSION_TEXTURE2D,
+            alignment: 0,
+            width: width as u64,
+            height,
+            depth_or_array_size: 1,
+            mip_levels: 1,
+            format,
+            sample_count: 1,
+            sample_quality: 0,
+            layout: ffi::TEXTURE_LAYOUT_UNKNOWN,
+            flags: ffi::RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+        };
+        let requested = width as u64 * height as u64 * 16;
+        self.create_committed(&desc, ffi::HEAP_TYPE_DEFAULT, initial_state, requested)
+    }
+
+    /// Creates a committed resource from `desc`. `requested` is the size reported when the
+    /// runtime refuses the allocation.
+    fn create_committed(
+        &self,
+        desc: &ffi::ResourceDesc,
+        heap_type: u32,
+        initial_state: u32,
+        requested: u64,
+    ) -> Result<ComPtr> {
         // A custom heap is system memory that both the CPU and the GPU can reach. It is
         // used only where the adapter is unified and cache-coherent (see `host_coherent_storage`).
         let (cpu_page_property, memory_pool_preference) = if heap_type == ffi::HEAP_TYPE_CUSTOM {
@@ -533,19 +629,6 @@ impl DeviceInner {
             memory_pool_preference,
             creation_node_mask: 1,
             visible_node_mask: 1,
-        };
-        let desc = ffi::ResourceDesc {
-            dimension: ffi::RESOURCE_DIMENSION_BUFFER,
-            alignment: 0,
-            width: size,
-            height: 1,
-            depth_or_array_size: 1,
-            mip_levels: 1,
-            format: ffi::DXGI_FORMAT_UNKNOWN,
-            sample_count: 1,
-            sample_quality: 0,
-            layout: ffi::TEXTURE_LAYOUT_ROW_MAJOR,
-            flags,
         };
         // Ask the runtime whether the size is valid before creating anything. An impossible size
         // comes back as UINT64_MAX. Creating such a resource can take the device down, which
@@ -568,16 +651,21 @@ impl DeviceInner {
                 self.device.as_ptr(),
                 vt::DEVICE_GET_RESOURCE_ALLOCATION_INFO,
             );
-            f(self.device.as_ptr(), &mut info, 1, 1, &desc);
+            f(self.device.as_ptr(), &mut info, 1, 1, desc);
         }
-        if info.size_in_bytes == u64::MAX {
+        if info.size_in_bytes == u64::MAX || info.size_in_bytes > self.memory_budget {
+            let size = if info.size_in_bytes == u64::MAX {
+                requested
+            } else {
+                info.size_in_bytes
+            };
             return Err(Error::AllocationFailed { size });
         }
 
         let mut raw: Ptr = core::ptr::null_mut();
         // SAFETY: the device is live; `heap`, `desc` and the out pointer are valid for the call.
-        // A null clear value is allowed for buffers.
-        check("ID3D12Device::CreateCommittedResource", unsafe {
+        // A null clear value is allowed for buffers and for textures that are not render targets.
+        let hr = unsafe {
             let f: unsafe extern "system" fn(
                 Ptr,
                 *const ffi::HeapProperties,
@@ -592,14 +680,78 @@ impl DeviceInner {
                 self.device.as_ptr(),
                 &heap,
                 ffi::HEAP_FLAG_NONE,
-                &desc,
+                desc,
                 initial_state,
                 core::ptr::null(),
                 &ffi::IID_ID3D12RESOURCE,
                 &mut raw,
             )
-        })?;
-        Ok(ComPtr::from_raw(raw))
+        };
+        let resource = ComPtr::from_raw(raw);
+        check("ID3D12Device::CreateCommittedResource", hr)?;
+        Ok(resource)
+    }
+
+    /// Creates a shader-visible descriptor heap of `count` descriptors of `heap_type`.
+    pub(crate) fn create_descriptor_heap(&self, heap_type: u32, count: u32) -> Result<ComPtr> {
+        let desc = ffi::DescriptorHeapDesc {
+            heap_type,
+            num_descriptors: count,
+            flags: ffi::DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
+            node_mask: 0,
+        };
+        let mut raw: Ptr = core::ptr::null_mut();
+        // SAFETY: the device is live; `desc` and the out pointer are valid for the call.
+        // Index 14 is CreateDescriptorHeap.
+        let hr = unsafe {
+            let f: unsafe extern "system" fn(
+                Ptr,
+                *const ffi::DescriptorHeapDesc,
+                *const ffi::Guid,
+                *mut Ptr,
+            ) -> Hresult = method(self.device.as_ptr(), vt::DEVICE_CREATE_DESCRIPTOR_HEAP);
+            f(
+                self.device.as_ptr(),
+                &desc,
+                &ffi::IID_ID3D12DESCRIPTORHEAP,
+                &mut raw,
+            )
+        };
+        let heap = ComPtr::from_raw(raw);
+        check("ID3D12Device::CreateDescriptorHeap", hr)?;
+        Ok(heap)
+    }
+
+    /// Creates a timeline fence that starts at 0. Semaphores are built on these.
+    pub(crate) fn create_timeline_fence(&self) -> Result<ComPtr> {
+        let mut raw: Ptr = core::ptr::null_mut();
+        // SAFETY: the device is live; the out pointer is valid. Index 36 is CreateFence.
+        let hr = unsafe {
+            let f: unsafe extern "system" fn(Ptr, u64, u32, *const ffi::Guid, *mut Ptr) -> Hresult =
+                method(self.device.as_ptr(), vt::DEVICE_CREATE_FENCE);
+            f(
+                self.device.as_ptr(),
+                0,
+                FENCE_FLAG_NONE,
+                &ffi::IID_ID3D12FENCE,
+                &mut raw,
+            )
+        };
+        let fence = ComPtr::from_raw(raw);
+        check("ID3D12Device::CreateFence", hr)?;
+        Ok(fence)
+    }
+
+    /// The size of one descriptor of `heap_type` in this device's heaps.
+    pub(crate) fn descriptor_increment(&self, heap_type: u32) -> u32 {
+        // SAFETY: the device is live. Index 15 is GetDescriptorHandleIncrementSize.
+        unsafe {
+            let f: unsafe extern "system" fn(Ptr, u32) -> u32 = method(
+                self.device.as_ptr(),
+                vt::DEVICE_GET_DESCRIPTOR_HANDLE_INCREMENT_SIZE,
+            );
+            f(self.device.as_ptr(), heap_type)
+        }
     }
 
     /// The serialize entry point, for root signatures.

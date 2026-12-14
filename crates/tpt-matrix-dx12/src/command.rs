@@ -7,18 +7,23 @@
 //! buffer to a copy state and back, so commands never leave a buffer in a state
 //! another command does not expect.
 
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use tpt_matrix_core::{Error, Result};
+use tpt_matrix_device::ImageLayout;
 
 use crate::device::{Device, DeviceInner, Keep};
 use crate::ffi::{
-    self, check, method, vt, ComPtr, Hresult, Ptr, ResourceBarrier, COMMAND_LIST_TYPE_DIRECT,
-    RESOURCE_BARRIER_FLAG_NONE, RESOURCE_BARRIER_TYPE_TRANSITION, RESOURCE_BARRIER_TYPE_UAV,
-    RESOURCE_STATE_COPY_DEST, RESOURCE_STATE_COPY_SOURCE, RESOURCE_STATE_UNORDERED_ACCESS,
+    self, check, method, vt, ComPtr, Hresult, PlacedFootprint, Ptr, ResourceBarrier,
+    TextureCopyLocation, COMMAND_LIST_TYPE_DIRECT, RESOURCE_BARRIER_FLAG_NONE,
+    RESOURCE_BARRIER_TYPE_TRANSITION, RESOURCE_BARRIER_TYPE_UAV, RESOURCE_STATE_COPY_DEST,
+    RESOURCE_STATE_COPY_SOURCE, RESOURCE_STATE_UNORDERED_ACCESS,
+    TEXTURE_COPY_TYPE_PLACED_FOOTPRINT, TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+    TEXTURE_DATA_PITCH_ALIGNMENT,
 };
-use crate::pipeline::{BindingKind, ComputePipeline, DescriptorSet};
-use crate::resource::StorageBuffer;
+use crate::pipeline::{BindingKind, ComputePipeline, DescriptorSet, EntryView};
+use crate::resource::{dxgi_format, layout_state, StorageBuffer, StorageImage};
 
 /// The ordering a barrier asks for. Direct3D 12 expresses every case as one global UAV
 /// barrier, so each variant is recorded the same way. The variants exist so that
@@ -275,7 +280,7 @@ impl Recorder<'_> {
         self.keeps.push(Keep::Pipeline(pipeline.res.clone()));
     }
 
-    /// Binds the buffers of `set` to the pipeline's root parameters.
+    /// Binds the resources of `set` to the pipeline's root parameters and descriptor tables.
     ///
     /// Fails with [`Error::InvalidArgument`] if `set` was built for another pipeline.
     pub fn bind_descriptor_set(
@@ -288,33 +293,54 @@ impl Recorder<'_> {
                 "descriptor set belongs to a different pipeline",
             ));
         }
+        // Tables refer to the set's heaps, so the heaps must be current before any entry is bound.
+        if !set.heaps.is_empty() {
+            let raw: Vec<Ptr> = set.heaps.iter().map(|h| h.heap.as_ptr()).collect();
+            // SAFETY: the list is recording; the heaps are kept alive by `keeps` below. Index 28
+            // is SetDescriptorHeaps.
+            unsafe {
+                let f: unsafe extern "system" fn(Ptr, u32, *const Ptr) =
+                    method(self.list, vt::LIST_SET_DESCRIPTOR_HEAPS);
+                f(self.list, raw.len() as u32, raw.as_ptr());
+            }
+            for heap in &set.heaps {
+                self.keeps.push(Keep::Heap(heap.clone()));
+            }
+        }
         for (index, entry) in set.entries.iter().enumerate() {
             let index = index as u32;
-            match entry.kind {
-                BindingKind::StorageBuffer => {
-                    // SAFETY: the list is recording; the buffer is kept alive by `self.keeps`
-                    // below. Index 41 is SetComputeRootUnorderedAccessView.
-                    unsafe {
-                        let f: unsafe extern "system" fn(Ptr, u32, u64) =
-                            method(self.list, vt::LIST_SET_COMPUTE_ROOT_UAV);
-                        f(self.list, index, entry.buffer.gpu_va);
+            match entry {
+                EntryView::Buffer { kind, buffer } => {
+                    match kind {
+                        BindingKind::UniformBuffer => {
+                            // SAFETY: the list is recording; the buffer is kept alive below. Index 37
+                            // is SetComputeRootConstantBufferView.
+                            unsafe {
+                                let f: unsafe extern "system" fn(Ptr, u32, u64) =
+                                    method(self.list, vt::LIST_SET_COMPUTE_ROOT_CBV);
+                                f(self.list, index, buffer.gpu_va);
+                            }
+                        }
+                        // Only storage buffers and uniform buffers reach this arm.
+                        _ => {
+                            // SAFETY: as above. Index 41 is SetComputeRootUnorderedAccessView.
+                            unsafe {
+                                let f: unsafe extern "system" fn(Ptr, u32, u64) =
+                                    method(self.list, vt::LIST_SET_COMPUTE_ROOT_UAV);
+                                f(self.list, index, buffer.gpu_va);
+                            }
+                        }
                     }
+                    self.keeps.push(Keep::Buffer(buffer.clone()));
                 }
-                BindingKind::UniformBuffer => {
-                    // SAFETY: as above. Index 37 is SetComputeRootConstantBufferView.
-                    unsafe {
-                        let f: unsafe extern "system" fn(Ptr, u32, u64) =
-                            method(self.list, vt::LIST_SET_COMPUTE_ROOT_CBV);
-                        f(self.list, index, entry.buffer.gpu_va);
-                    }
+                EntryView::Image { gpu_handle, image } => {
+                    set_table(self.list, index, *gpu_handle);
+                    self.keeps.push(Keep::Image(image.clone()));
                 }
-                BindingKind::StorageImage | BindingKind::Sampler => {
-                    return Err(Error::Unsupported(
-                        "storage images and samplers are not implemented for Direct3D 12 yet",
-                    ));
+                EntryView::Sampler { gpu_handle } => {
+                    set_table(self.list, index, *gpu_handle);
                 }
             }
-            self.keeps.push(Keep::Buffer(entry.buffer.clone()));
         }
         self.keeps.push(Keep::Pipeline(set.pipeline.clone()));
         Ok(())
@@ -395,9 +421,201 @@ impl Recorder<'_> {
         Ok(())
     }
 
+    /// Moves `image` from layout `from` to layout `to`.
+    ///
+    /// Pass the layout the image is in. [`ImageLayout::Undefined`] as the source means "keep
+    /// the state the last recorded transition left", which is correct for a fresh image.
+    pub fn transition_image(
+        &mut self,
+        image: &StorageImage,
+        from: ImageLayout,
+        to: ImageLayout,
+    ) -> Result<()> {
+        let after = layout_state(to).ok_or(Error::InvalidArgument(
+            "an image cannot be transitioned to Undefined",
+        ))?;
+        let before = match layout_state(from) {
+            Some(state) => state,
+            None => image.res.state.load(Ordering::Acquire),
+        };
+        // SAFETY: the list is recording and the image's resource is kept alive below.
+        unsafe { transition(self.list, image.res.resource.as_ptr(), before, after) };
+        image.res.state.store(after, Ordering::Release);
+        self.keeps.push(Keep::Image(image.res.clone()));
+        Ok(())
+    }
+
+    /// Copies the top-left pixels of `src` into the image `dst`, one row per buffer row.
+    ///
+    /// `dst` must be in [`ImageLayout::TransferDst`]. The buffer holds the image's pixels
+    /// packed row after row. Each row must be a multiple of 256 bytes (width x bytes per
+    /// pixel), because Direct3D 12 copies require that alignment.
+    pub fn copy_buffer_to_image(&mut self, src: &StorageBuffer, dst: &StorageImage) -> Result<()> {
+        let (row_pitch, bytes) = image_copy_layout(dst)?;
+        if bytes > src.size() {
+            return Err(Error::InvalidArgument("buffer is too small for the image"));
+        }
+        require_image_state(
+            dst,
+            RESOURCE_STATE_COPY_DEST,
+            "image must be in TransferDst before the copy",
+        )?;
+        let image_location = TextureCopyLocation {
+            resource: dst.res.resource.as_ptr(),
+            location_type: TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+            placed: zeroed_footprint(),
+        };
+        let buffer_location = TextureCopyLocation {
+            resource: src.res.resource.as_ptr(),
+            location_type: TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
+            placed: footprint(dst, row_pitch),
+        };
+        // SAFETY: both resources are live and kept below. The buffer moves to COPY_SOURCE and
+        // back, as in `copy_buffer`. The image is already in COPY_DEST (checked above).
+        unsafe {
+            transition(
+                self.list,
+                src.res.resource.as_ptr(),
+                RESOURCE_STATE_UNORDERED_ACCESS,
+                RESOURCE_STATE_COPY_SOURCE,
+            );
+            copy_texture(self.list, &image_location, &buffer_location);
+            transition(
+                self.list,
+                src.res.resource.as_ptr(),
+                RESOURCE_STATE_COPY_SOURCE,
+                RESOURCE_STATE_UNORDERED_ACCESS,
+            );
+        }
+        self.keeps.push(Keep::Buffer(src.res.clone()));
+        self.keeps.push(Keep::Image(dst.res.clone()));
+        Ok(())
+    }
+
+    /// Copies the image `src` into the start of `dst`, one row per buffer row.
+    ///
+    /// `src` must be in [`ImageLayout::TransferSrc`]. The row and alignment rules are the same
+    /// as for [`Recorder::copy_buffer_to_image`].
+    pub fn copy_image_to_buffer(&mut self, src: &StorageImage, dst: &StorageBuffer) -> Result<()> {
+        let (row_pitch, bytes) = image_copy_layout(src)?;
+        if bytes > dst.size() {
+            return Err(Error::InvalidArgument("buffer is too small for the image"));
+        }
+        require_image_state(
+            src,
+            RESOURCE_STATE_COPY_SOURCE,
+            "image must be in TransferSrc before the copy",
+        )?;
+        let image_location = TextureCopyLocation {
+            resource: src.res.resource.as_ptr(),
+            location_type: TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+            placed: zeroed_footprint(),
+        };
+        let buffer_location = TextureCopyLocation {
+            resource: dst.res.resource.as_ptr(),
+            location_type: TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
+            placed: footprint(src, row_pitch),
+        };
+        // SAFETY: as in `copy_buffer_to_image`, with the buffer moving to COPY_DEST.
+        unsafe {
+            transition(
+                self.list,
+                dst.res.resource.as_ptr(),
+                RESOURCE_STATE_UNORDERED_ACCESS,
+                RESOURCE_STATE_COPY_DEST,
+            );
+            copy_texture(self.list, &buffer_location, &image_location);
+            transition(
+                self.list,
+                dst.res.resource.as_ptr(),
+                RESOURCE_STATE_COPY_DEST,
+                RESOURCE_STATE_UNORDERED_ACCESS,
+            );
+        }
+        self.keeps.push(Keep::Buffer(dst.res.clone()));
+        self.keeps.push(Keep::Image(src.res.clone()));
+        Ok(())
+    }
+
     /// Orders earlier GPU writes before later GPU accesses.
     pub fn barrier(&mut self, _kind: Barrier) {
         // SAFETY: the list is recording.
         unsafe { uav_barrier(self.list) };
+    }
+}
+
+/// Points descriptor table `root_index` at `gpu_handle`. Index 31 is
+/// SetComputeRootDescriptorTable. The handle is passed by value, as the driver expects.
+fn set_table(list: Ptr, root_index: u32, gpu_handle: u64) {
+    // SAFETY: the list is recording. The caller keeps the heap that holds the handle alive.
+    unsafe {
+        let f: unsafe extern "system" fn(Ptr, u32, u64) =
+            method(list, vt::LIST_SET_COMPUTE_ROOT_DESCRIPTOR_TABLE);
+        f(list, root_index, gpu_handle);
+    }
+}
+
+/// Row pitch (bytes) and total bytes of an image copy. Fails when a row is not a multiple of
+/// the copy alignment.
+fn image_copy_layout(image: &StorageImage) -> Result<(u32, u64)> {
+    let row = image.width() as u64 * image.format().bytes_per_pixel();
+    if row % TEXTURE_DATA_PITCH_ALIGNMENT as u64 != 0 {
+        return Err(Error::Unsupported(
+            "Direct3D 12 image copies need rows that are a multiple of 256 bytes (width x bytes per pixel)",
+        ));
+    }
+    Ok((row as u32, row * image.height() as u64))
+}
+
+/// Fails with `message` unless `image` is in `state`. The state is the one the last recorded
+/// transition left.
+fn require_image_state(image: &StorageImage, state: u32, message: &'static str) -> Result<()> {
+    if image.res.state.load(Ordering::Acquire) == state {
+        Ok(())
+    } else {
+        Err(Error::InvalidArgument(message))
+    }
+}
+
+fn zeroed_footprint() -> PlacedFootprint {
+    PlacedFootprint {
+        offset: 0,
+        format: 0,
+        width: 0,
+        height: 0,
+        depth: 0,
+        row_pitch: 0,
+    }
+}
+
+/// The placed footprint of a packed image: full size, with `row_pitch` bytes per row.
+fn footprint(image: &StorageImage, row_pitch: u32) -> PlacedFootprint {
+    PlacedFootprint {
+        offset: 0,
+        format: dxgi_format(image.format()),
+        width: image.width(),
+        height: image.height(),
+        depth: 1,
+        row_pitch,
+    }
+}
+
+/// Copies the whole of `src` into `dst` with `CopyTextureRegion`.
+///
+/// # Safety
+/// The list must be recording, and both locations must name live resources in the right states.
+unsafe fn copy_texture(list: Ptr, dst: &TextureCopyLocation, src: &TextureCopyLocation) {
+    // SAFETY: the caller guarantees the list and resources. Index 16 is CopyTextureRegion.
+    unsafe {
+        let f: unsafe extern "system" fn(
+            Ptr,
+            *const TextureCopyLocation,
+            u32,
+            u32,
+            u32,
+            *const TextureCopyLocation,
+            *const std::ffi::c_void,
+        ) = method(list, vt::LIST_COPY_TEXTURE_REGION);
+        f(list, dst, 0, 0, 0, src, core::ptr::null());
     }
 }
