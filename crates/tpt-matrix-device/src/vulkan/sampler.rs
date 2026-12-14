@@ -14,41 +14,7 @@ use tpt_matrix_core::Result;
 
 use super::device::{Device, DeviceInner};
 
-/// Texel filtering for a sampler.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Filter {
-    /// Pick the nearest texel.
-    Nearest,
-    /// Blend the four nearest texels.
-    Linear,
-}
-
-/// Behaviour for coordinates outside `[0, 1]`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AddressMode {
-    /// Repeat the texture.
-    Repeat,
-    /// Clamp to the edge texel.
-    ClampToEdge,
-}
-
-/// Sampler configuration.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SamplerDesc {
-    /// Filter used for both magnification and minification.
-    pub filter: Filter,
-    /// Address mode applied to all three axes.
-    pub address: AddressMode,
-}
-
-impl Default for SamplerDesc {
-    fn default() -> Self {
-        Self {
-            filter: Filter::Linear,
-            address: AddressMode::ClampToEdge,
-        }
-    }
-}
+pub use crate::types::{AddressMode, Filter, SamplerDesc};
 
 pub(crate) struct SamplerInner {
     device: Arc<DeviceInner>,

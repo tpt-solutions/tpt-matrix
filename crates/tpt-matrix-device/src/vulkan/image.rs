@@ -20,27 +20,9 @@ use tpt_matrix_core::{Error, Result};
 use super::device::{Device, DeviceInner};
 use super::memory::Allocation;
 
-/// Pixel formats supported for storage images in v1.0.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ImageFormat {
-    /// One 32-bit float channel.
-    R32Float,
-    /// Four 32-bit float channels.
-    Rgba32Float,
-    /// Four 8-bit normalized channels.
-    Rgba8Unorm,
-}
+pub use crate::types::{ImageFormat, ImageLayout};
 
 impl ImageFormat {
-    /// Bytes per pixel. Used to size staging buffers.
-    pub fn bytes_per_pixel(self) -> u64 {
-        match self {
-            ImageFormat::R32Float => 4,
-            ImageFormat::Rgba32Float => 16,
-            ImageFormat::Rgba8Unorm => 4,
-        }
-    }
-
     fn vk(self) -> VkFormat {
         match self {
             ImageFormat::R32Float => VK_FORMAT_R32_SFLOAT,
@@ -48,20 +30,6 @@ impl ImageFormat {
             ImageFormat::Rgba8Unorm => VK_FORMAT_R8G8B8A8_UNORM,
         }
     }
-}
-
-/// The layouts a storage image moves between. Callers name both ends of each
-/// transition, since the library does not track layouts across submissions.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ImageLayout {
-    /// Contents undefined. Only valid as the source of the first transition.
-    Undefined,
-    /// Readable and writable by shaders.
-    General,
-    /// Source of a copy.
-    TransferSrc,
-    /// Destination of a copy.
-    TransferDst,
 }
 
 pub(crate) struct ImageInner {

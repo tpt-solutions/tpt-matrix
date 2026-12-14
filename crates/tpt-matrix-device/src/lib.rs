@@ -10,13 +10,15 @@
 
 pub mod backend;
 mod memory;
+pub mod types;
 #[cfg(feature = "vulkan")]
 pub mod vulkan;
 
 pub use backend::Backend;
 pub use tpt_matrix_core::{Error, Result};
+pub use types::{AddressMode, Filter, ImageFormat, ImageLayout, SamplerDesc};
 #[cfg(feature = "vulkan")]
 pub use vulkan::{
-    Adapter, AdapterKind, AddressMode, Device, Filter, GpuUse, ImageFormat, ImageLayout, Instance,
-    Sampler, SamplerDesc, StorageBuffer, StorageImage, UniformBuffer,
+    Adapter, AdapterKind, Device, GpuUse, Instance, Sampler, StorageBuffer, StorageImage,
+    UniformBuffer,
 };
