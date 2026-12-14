@@ -1,0 +1,57 @@
+{
+  "machine": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.13.7"
+  },
+  "measured_at": "2026-12-14",
+  "results": [
+    {
+      "label": "tpt-matrix (Vulkan)",
+      "binary_bytes": 251392,
+      "runs": 30,
+      "in_process_ms": {
+        "median": 186.2,
+        "p90": 201.9,
+        "min": 178.7,
+        "max": 215.9
+      },
+      "wall_ms": {
+        "median": 265.7,
+        "p90": 283.1
+      },
+      "adapter": "NVIDIA GeForce RTX 3050"
+    },
+    {
+      "label": "wgpu 31 (Vulkan, minimal features)",
+      "binary_bytes": 5415424,
+      "runs": 30,
+      "in_process_ms": {
+        "median": 203.1,
+        "p90": 214.0,
+        "min": 195.4,
+        "max": 235.4
+      },
+      "wall_ms": {
+        "median": 274.9,
+        "p90": 287.6
+      },
+      "adapter": "NVIDIA GeForce RTX 3050"
+    },
+    {
+      "label": "wgpu 31 (Vulkan, default features)",
+      "binary_bytes": 6983168,
+      "runs": 30,
+      "in_process_ms": {
+        "median": 418.7,
+        "p90": 441.7,
+        "min": 408.1,
+        "max": 1121.8
+      },
+      "wall_ms": {
+        "median": 591.5,
+        "p90": 640.4
+      },
+      "adapter": "NVIDIA GeForce RTX 3050"
+    }
+  ]
+}

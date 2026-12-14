@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Copyright (c) 2026 TPT Solutions
+#
+# Benchmark harness: tpt-matrix against wgpu. Not part of the shipped workspace, so wgpu and
+# its dependencies never reach the `cargo deny` policy that covers the library crates. Run it
+# with tools/bench/startup.py. See docs/benchmarks.md.
+
+[package]
+name = "startup-compare"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Startup time and binary size: tpt-matrix against wgpu"
+license = "MIT OR Apache-2.0"
+
+[workspace]
+
+[[bin]]
+name = "tpt_startup"
+path = "src/bin/tpt_startup.rs"
+
+[[bin]]
+name = "wgpu_startup"
+path = "src/bin/wgpu_startup.rs"
+
+[dependencies]
+tpt-matrix = { path = "../../crates/tpt-matrix" }
+wgpu = { version = "31", default-features = false, features = ["vulkan", "wgsl"] }
+pollster = "0.4"
+
+[features]
+# Builds wgpu with its default features (all backends). Used for the binary-size comparison.
+wgpu-full = ["wgpu/default"]

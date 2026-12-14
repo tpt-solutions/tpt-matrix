@@ -1,0 +1,54 @@
+[
+  {
+    "label": "tpt-matrix (vulkan feature, default)",
+    "dependencies": 3,
+    "third_party": 0,
+    "build_scripts": 0,
+    "apache_only": 0,
+    "licences": {}
+  },
+  {
+    "label": "wgpu 31 (vulkan, wgsl)",
+    "dependencies": 86,
+    "third_party": 86,
+    "build_scripts": 17,
+    "apache_only": 2,
+    "licences": {
+      "MIT OR Apache-2.0": 55,
+      "MIT": 7,
+      "Apache-2.0 OR MIT": 7,
+      "Zlib OR Apache-2.0 OR MIT": 6,
+      "Apache-2.0 OR MIT OR Zlib": 2,
+      "Apache-2.0": 2,
+      "BSD-2-Clause OR Apache-2.0 OR MIT": 2,
+      "Zlib": 1,
+      "MIT OR Apache-2.0 OR Zlib": 1,
+      "ISC": 1,
+      "(MIT OR Apache-2.0) AND Unicode-3.0": 1,
+      "Apache-2.0/MIT": 1
+    }
+  },
+  {
+    "label": "wgpu 31 (default features)",
+    "dependencies": 122,
+    "third_party": 122,
+    "build_scripts": 26,
+    "apache_only": 3,
+    "licences": {
+      "MIT OR Apache-2.0": 77,
+      "MIT": 12,
+      "Zlib OR Apache-2.0 OR MIT": 8,
+      "Apache-2.0 OR MIT": 8,
+      "Apache-2.0": 3,
+      "Zlib": 2,
+      "Apache-2.0 OR MIT OR Zlib": 2,
+      "MIT OR Apache-2.0 OR Zlib": 2,
+      "Unlicense OR MIT": 2,
+      "BSD-2-Clause OR Apache-2.0 OR MIT": 2,
+      "MIT/Apache-2.0": 1,
+      "ISC": 1,
+      "(MIT OR Apache-2.0) AND Unicode-3.0": 1,
+      "Apache-2.0/MIT": 1
+    }
+  }
+]
