@@ -31,6 +31,7 @@ pub(crate) struct InstanceInner {
 // as long as it is externally synchronized for its own destruction (done once,
 // in `Drop`, when no other reference exists).
 unsafe impl Send for InstanceInner {}
+// SAFETY: see the Send impl above; shared access follows the same rules.
 unsafe impl Sync for InstanceInner {}
 
 impl Drop for InstanceInner {
@@ -165,6 +166,7 @@ impl Instance {
         };
         vulkan::check("vkEnumeratePhysicalDevices", r)?;
         let mut devices = vec![VkPhysicalDevice(core::ptr::null_mut()); count as usize];
+        // SAFETY: `devices` has room for `count` handles, as reported by the first call.
         let r = unsafe {
             (cmds.vkEnumeratePhysicalDevices)(self.inner.handle, &mut count, devices.as_mut_ptr())
         };

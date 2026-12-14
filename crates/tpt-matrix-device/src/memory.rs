@@ -280,7 +280,9 @@ mod tests {
         };
         let mut a = RegionAllocator::new(1 << 16);
         let mut live: Vec<(u64, u64)> = Vec::new();
-        for _ in 0..5000 {
+        // Fewer steps under Miri, which is far slower; native runs keep the full count.
+        let steps = if cfg!(miri) { 300 } else { 5000 };
+        for _ in 0..steps {
             if live.is_empty() || next() % 3 != 0 {
                 let size = 1 + next() % 512;
                 let align = 1u64 << (next() % 7);

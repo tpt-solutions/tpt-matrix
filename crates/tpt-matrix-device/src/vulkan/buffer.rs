@@ -62,6 +62,7 @@ impl BufferInner {
         })?;
 
         let result = (|| {
+            // SAFETY: VkMemoryRequirements holds only integers, so all-zero is a valid value.
             let mut req: VkMemoryRequirements = unsafe { core::mem::zeroed() };
             // SAFETY: `handle` was created above and is valid.
             unsafe { (cmds.vkGetBufferMemoryRequirements)(device.handle, handle, &mut req) };

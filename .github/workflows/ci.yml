@@ -51,6 +51,8 @@ jobs:
           command: check
       - name: No build scripts, no bindgen
         run: python3 tools/ci/check_no_build_scripts.py
+      - name: Every unsafe site has a SAFETY comment
+        run: python3 tools/ci/check_safety_comments.py
 
   test-vulkan-lavapipe:
     runs-on: ubuntu-latest

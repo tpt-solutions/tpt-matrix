@@ -35,6 +35,7 @@ pub(crate) struct DeviceInner {
 // destroying child objects is thread-safe under the Vulkan spec. `Drop` runs
 // once, when no clone remains.
 unsafe impl Send for DeviceInner {}
+// SAFETY: see the Send impl above; shared access follows the same rules.
 unsafe impl Sync for DeviceInner {}
 
 impl DeviceInner {

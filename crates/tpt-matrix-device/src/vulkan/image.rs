@@ -156,6 +156,7 @@ impl StorageImage {
         })?;
 
         // Each failure below releases exactly what was created before it.
+        // SAFETY: VkMemoryRequirements holds only integers, so all-zero is a valid value.
         let mut req: VkMemoryRequirements = unsafe { core::mem::zeroed() };
         // SAFETY: `handle` was created above and is valid.
         unsafe { (cmds.vkGetImageMemoryRequirements)(dev.handle, handle, &mut req) };

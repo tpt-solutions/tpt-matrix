@@ -21,13 +21,22 @@ mod sys {
         pub fn FreeLibrary(module: *mut c_void) -> i32;
     }
 
+    /// # Safety
+    /// `name` must point to a NUL-terminated string that stays valid for the call.
     pub unsafe fn open(name: *const c_char) -> *mut c_void {
+        // SAFETY: the caller guarantees `name` is a valid C string (see # Safety).
         unsafe { LoadLibraryA(name) }
     }
+    /// # Safety
+    /// `handle` must be a live handle from `open`, and `name` a NUL-terminated string.
     pub unsafe fn symbol(handle: *mut c_void, name: *const c_char) -> *const c_void {
+        // SAFETY: the caller guarantees both arguments (see # Safety).
         unsafe { GetProcAddress(handle, name) }
     }
+    /// # Safety
+    /// `handle` must be a live handle from `open`. It must not be used after this call.
     pub unsafe fn close(handle: *mut c_void) {
+        // SAFETY: the caller guarantees `handle` is live and not used afterwards.
         unsafe {
             FreeLibrary(handle);
         }
@@ -47,13 +56,22 @@ mod sys {
 
     const RTLD_NOW: c_int = 2;
 
+    /// # Safety
+    /// `name` must point to a NUL-terminated string that stays valid for the call.
     pub unsafe fn open(name: *const c_char) -> *mut c_void {
+        // SAFETY: the caller guarantees `name` is a valid C string (see # Safety).
         unsafe { dlopen(name, RTLD_NOW) }
     }
+    /// # Safety
+    /// `handle` must be a live handle from `open`, and `name` a NUL-terminated string.
     pub unsafe fn symbol(handle: *mut c_void, name: *const c_char) -> *const c_void {
+        // SAFETY: the caller guarantees both arguments (see # Safety).
         unsafe { dlsym(handle, name) as *const c_void }
     }
+    /// # Safety
+    /// `handle` must be a live handle from `open`. It must not be used after this call.
     pub unsafe fn close(handle: *mut c_void) {
+        // SAFETY: the caller guarantees `handle` is live and not used afterwards.
         unsafe {
             dlclose(handle);
         }
@@ -65,8 +83,12 @@ pub struct SharedLibrary {
     handle: *mut c_void,
 }
 
-// The handle is an OS module handle; the OS permits use from any thread.
+// SAFETY: the handle is an OS module handle. Symbol lookup and close are
+// thread-safe on both Windows and POSIX, and `Drop` runs once, when no
+// reference remains. Symbols returned by `symbol` are not tied to this
+// struct's lifetime; callers must not use them after it is dropped.
 unsafe impl Send for SharedLibrary {}
+// SAFETY: see the Send impl above; all methods take `&self` and do not mutate the handle.
 unsafe impl Sync for SharedLibrary {}
 
 impl SharedLibrary {
