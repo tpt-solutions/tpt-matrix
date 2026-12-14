@@ -38,4 +38,8 @@ pub mod shaders {
     pub const FILL_IMAGE_SPIRV: &[u8] = include_bytes!("../shaders/fill_image.spv");
     /// `dst[i] = src[i] * params.factor` for 1024 floats, with local size 64. One uniform, two storage buffers.
     pub const SCALE_UNIFORM_SPIRV: &[u8] = include_bytes!("../shaders/scale_uniform.spv");
+    /// 3x3 box blur over an `r32f` image, clamp-to-edge. Local size 8x8. Two storage images.
+    pub const BOX_BLUR_SPIRV: &[u8] = include_bytes!("../shaders/box_blur.spv");
+    /// One Euler step for 1024 particles with wall bounces. Local size 64. One uniform, two storage buffers.
+    pub const PARTICLE_STEP_SPIRV: &[u8] = include_bytes!("../shaders/particle_step.spv");
 }

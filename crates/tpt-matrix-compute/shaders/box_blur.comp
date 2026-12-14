@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// Copyright (c) 2026 TPT Solutions
+//
+// 3x3 box blur over an r32f image with clamp-to-edge addressing.
+// Used by the image_convolution example. Compiled by tools/shaders/build_shaders.py.
+#version 450
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(r32f, set = 0, binding = 0) readonly uniform image2D src;
+layout(r32f, set = 0, binding = 1) writeonly uniform image2D dst;
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = imageSize(dst);
+    if (p.x >= size.x || p.y >= size.y) {
+        return;
+    }
+    float sum = 0.0;
+    for (int dy = -1; dy <= 1; ++dy) {
+        for (int dx = -1; dx <= 1; ++dx) {
+            ivec2 q = clamp(p + ivec2(dx, dy), ivec2(0), size - ivec2(1));
+            sum += imageLoad(src, q).r;
+        }
+    }
+    imageStore(dst, p, vec4(sum / 9.0, 0.0, 0.0, 0.0));
+}
