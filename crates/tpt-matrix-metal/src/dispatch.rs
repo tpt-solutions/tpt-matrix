@@ -151,6 +151,31 @@ impl CommandQueue {
         })
     }
 
+    /// Makes GPU writes to a managed texture visible to the CPU, and waits for the copy.
+    pub(crate) fn synchronize_texture(&self, texture: &Object) -> Result<()> {
+        self.submit(|cmd| {
+            // SAFETY: the command buffer is valid. `blitCommandEncoder` returns a borrowed
+            // encoder, retained by `own_borrowed` so it outlives the autorelease pool.
+            let enc = unsafe {
+                objc::own_borrowed(objc::send0(cmd.as_ptr(), objc::sel("blitCommandEncoder")))
+            };
+            // SAFETY: `texture` is a valid managed `MTLTexture`. `synchronizeTexture:slice:level:`
+            // takes an `id` and two `NSUInteger`s and returns nothing.
+            unsafe {
+                objc::send3::<Id, usize, usize, ()>(
+                    enc.as_ptr(),
+                    objc::sel("synchronizeTexture:slice:level:"),
+                    texture.as_ptr(),
+                    0,
+                    0,
+                );
+            }
+            // SAFETY: the encoder is valid and has not been ended.
+            unsafe { objc::send0::<()>(enc.as_ptr(), objc::sel("endEncoding")) };
+            Ok(())
+        })
+    }
+
     /// Creates a command buffer, lets `encode` fill it, then commits, waits for the GPU, and
     /// maps a GPU-side error to `Error::Backend`.
     fn submit(&self, encode: impl FnOnce(&Object) -> Result<()>) -> Result<()> {

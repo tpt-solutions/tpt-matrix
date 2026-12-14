@@ -10,12 +10,14 @@ use crate::objc::{self, Id, Object};
 /// `MTLResourceStorageModeShared`: CPU and GPU share one allocation.
 const STORAGE_MODE_SHARED: usize = 0;
 
-/// A Metal device (`MTLDevice`) and the entry point for the backend.
+/// A Metal device (`MTLDevice`) and its default command queue.
 pub struct Device {
     raw: Object,
+    queue: CommandQueue,
 }
 
-/// A Metal command queue (`MTLCommandQueue`).
+/// A Metal command queue (`MTLCommandQueue`). Cloning shares the same queue.
+#[derive(Clone)]
 pub struct CommandQueue {
     raw: Object,
 }
@@ -26,6 +28,22 @@ pub struct Buffer {
     raw: Object,
     contents: *mut u8,
     len: usize,
+}
+
+/// Entry point for the backend. Metal has no adapter list, so this only holds the state
+/// needed to create devices.
+pub struct Instance;
+
+impl Instance {
+    /// Creates the backend instance. Always succeeds on macOS.
+    pub fn new(_application_name: &str) -> Result<Self> {
+        Ok(Self)
+    }
+
+    /// Creates a device on the system default Metal device.
+    pub fn create_device(&self) -> Result<Device> {
+        Device::system_default()
+    }
 }
 
 impl Device {
@@ -39,7 +57,13 @@ impl Device {
         }
         // SAFETY: `ptr` is non-null and follows the Create rule, so we own one reference.
         let raw = unsafe { Object::from_owned(ptr) };
-        Ok(Self { raw })
+        let queue = command_queue_for(&raw)?;
+        Ok(Self { raw, queue })
+    }
+
+    /// The device's default command queue. Used for work the public API runs synchronously.
+    pub(crate) fn queue(&self) -> &CommandQueue {
+        &self.queue
     }
 
     /// The underlying `MTLDevice` object, owned by this device.
@@ -68,15 +92,7 @@ impl Device {
 
     /// Creates a command queue (`-[MTLDevice newCommandQueue]`).
     pub fn new_command_queue(&self) -> Result<CommandQueue> {
-        // SAFETY: `raw` is a valid `MTLDevice`. `newCommandQueue` takes no arguments and
-        // returns a new `id<MTLCommandQueue>` that the caller owns (the `new` rule).
-        let ptr: Id = unsafe { objc::send0(self.raw.as_ptr(), objc::sel("newCommandQueue")) };
-        if ptr.is_null() {
-            return Err(Error::Unsupported("MTLDevice newCommandQueue returned nil"));
-        }
-        // SAFETY: `ptr` is non-null and owned, per the `new` rule above.
-        let raw = unsafe { Object::from_owned(ptr) };
-        Ok(CommandQueue { raw })
+        command_queue_for(&self.raw)
     }
 
     /// Creates a shared-storage buffer of `len` bytes, zero-initialised by the system.
@@ -114,6 +130,19 @@ impl Device {
             len,
         })
     }
+}
+
+/// Creates a command queue on `device` (`-[MTLDevice newCommandQueue]`).
+fn command_queue_for(device: &Object) -> Result<CommandQueue> {
+    // SAFETY: `device` is a valid `MTLDevice`. `newCommandQueue` takes no arguments and
+    // returns a new `id<MTLCommandQueue>` that the caller owns (the `new` rule).
+    let ptr: Id = unsafe { objc::send0(device.as_ptr(), objc::sel("newCommandQueue")) };
+    if ptr.is_null() {
+        return Err(Error::Unsupported("MTLDevice newCommandQueue returned nil"));
+    }
+    // SAFETY: `ptr` is non-null and owned, per the `new` rule above.
+    let raw = unsafe { Object::from_owned(ptr) };
+    Ok(CommandQueue { raw })
 }
 
 impl CommandQueue {

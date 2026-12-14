@@ -25,10 +25,31 @@ mod dispatch;
 mod objc;
 #[cfg(target_os = "macos")]
 mod pipeline;
+#[cfg(target_os = "macos")]
+mod resource;
 
 #[cfg(target_os = "macos")]
-pub use device::{Buffer, CommandQueue, Device};
+pub use device::{Buffer, CommandQueue, Device, Instance};
 #[cfg(target_os = "macos")]
 pub use pipeline::{ComputePipeline, Function, Library, ADD_ARRAYS_MSL, SCALE_UNIFORM_MSL};
 #[cfg(target_os = "macos")]
+pub use resource::{Sampler, StorageBuffer, StorageImage, UniformBuffer};
+#[cfg(target_os = "macos")]
 pub use tpt_matrix_core::{Error, Result};
+pub use tpt_matrix_device::{AddressMode, Filter, ImageFormat, ImageLayout, SamplerDesc};
+
+/// The Metal backend, for the shared [`tpt_matrix_device::Backend`] contract. Compiling this
+/// impl checks that the types above match the contract.
+#[cfg(target_os = "macos")]
+pub struct Metal;
+
+#[cfg(target_os = "macos")]
+impl tpt_matrix_device::Backend for Metal {
+    const NAME: &'static str = "metal";
+    type Instance = Instance;
+    type Device = Device;
+    type StorageBuffer = StorageBuffer;
+    type UniformBuffer = UniformBuffer;
+    type StorageImage = StorageImage;
+    type Sampler = Sampler;
+}

@@ -121,6 +121,21 @@ pub unsafe fn send5<A, B, C, D, E, R>(
     unsafe { f(receiver, selector, a, b, c, d, e) }
 }
 
+/// Sends a message with four arguments and reads back a result of type `R`.
+///
+/// # Safety
+///
+/// `receiver` must be a valid object (or null), and `selector` must name a method taking
+/// exactly four arguments of types `A` to `D` and returning `R`.
+pub unsafe fn send4<A, B, C, D, R>(receiver: Id, selector: Sel, a: A, b: B, c: C, d: D) -> R {
+    type Fn4<A, B, C, D, R> = unsafe extern "C" fn(Id, Sel, A, B, C, D) -> R;
+    // SAFETY: the cast only changes the function-pointer type. The caller guarantees the
+    // method signature matches the argument and return types.
+    let f: Fn4<A, B, C, D, R> = unsafe { std::mem::transmute(objc_msgSend as *const c_void) };
+    // SAFETY: the caller guarantees `receiver` and `selector` match this call.
+    unsafe { f(receiver, selector, a, b, c, d) }
+}
+
 /// Looks up a class by name, for example `"NSString"`. Returns null if it is not loaded.
 pub fn class(name: &str) -> Id {
     let c = CString::new(name).expect("class names contain no NUL bytes");
