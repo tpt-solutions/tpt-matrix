@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Copyright (c) 2026 TPT Solutions
+#
+# Dependency and license policy, enforced by `cargo deny check` in CI.
+# See docs/decisions.md ("Dependency policy") for the rationale.
+
+[graph]
+all-features = true
+
+[advisories]
+unmaintained = "workspace"
+yanked = "deny"
+
+[licenses]
+# A dual-licensed crate such as "MIT OR Apache-2.0" passes because its MIT
+# alternative is allowed. Apache-2.0 is not in `allow`, so Apache-only crates
+# fail. Copyleft licenses (GPL, LGPL, AGPL) fail for the same reason.
+allow = [
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+]
+confidence-threshold = 0.93
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# Workspace crates depend on each other by path, which cargo-deny counts as wildcards.
+allow-wildcard-paths = true
+highlight = "all"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
