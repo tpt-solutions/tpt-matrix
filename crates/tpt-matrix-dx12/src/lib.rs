@@ -34,6 +34,8 @@ pub mod shaders {
 
 #[cfg(windows)]
 mod command;
+#[cfg(any(windows, fuzzing))]
+mod container;
 #[cfg(windows)]
 mod device;
 #[cfg(windows)]
@@ -47,13 +49,13 @@ mod resource;
 
 #[cfg(windows)]
 pub use command::{Barrier, CommandBuffer, CommandPool, Recorder};
+#[cfg(fuzzing)]
+#[doc(hidden)]
+pub use container::fuzz_check_dxil;
 #[cfg(windows)]
 pub use device::{Adapter, Device, Instance};
 #[cfg(windows)]
 pub use fence::{submit, submit_with, Fence, Semaphore};
-#[cfg(all(fuzzing, windows))]
-#[doc(hidden)]
-pub use pipeline::fuzz_check_dxil;
 #[cfg(windows)]
 pub use pipeline::{BindingKind, ComputePipeline, DescriptorSet, Resource, ShaderModule};
 #[cfg(windows)]
