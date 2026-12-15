@@ -8,12 +8,14 @@ draw triangles, open windows, or present frames.
 - **Zero build scripts.** No `build.rs` anywhere. FFI bindings are generated
   offline and committed as plain Rust.
 - **No runtime shader compiler.** Shaders are compiled offline and embedded
-  with `include_bytes!`.
+  with `include_bytes!`. (The Metal backend compiles its kernel sources at run
+  time until the offline `.metallib` build lands.)
 
 ## Status
 
 Pre-1.0 (`0.x`). Versioning moves to 1.0 only after the Phase 4 benchmarks
-pass. See [todo.md](todo.md) for the phased plan and [spec.txt](spec.txt) for
+pass, and the benchmark results so far are in [docs/benchmarks.md](docs/benchmarks.md).
+See [todo.md](todo.md) for the phased plan and [spec.txt](spec.txt) for
 the design.
 
 ## Platform matrix (v1.0 target)
@@ -21,9 +23,9 @@ the design.
 | Platform | Backend | Status |
 |----------|---------|--------|
 | Windows  | Vulkan  | Implemented, tested on NVIDIA hardware |
-| Windows  | DX12    | Compute subset implemented (buffers, DXIL pipelines, fences); tested on NVIDIA hardware. Images and samplers not yet |
+| Windows  | DX12    | Compute implemented: buffers, images, samplers, DXIL pipelines, fences, semaphores. Fences are reusable timelines, with no explicit reset call. Tested on NVIDIA and Intel hardware |
 | Linux    | Vulkan  | Implemented; runs on a real GPU (tested locally on NVIDIA). Lavapipe CI job configured, not yet run |
-| macOS    | Metal   | Planned (Phase 4) |
+| macOS    | Metal   | Implemented: buffers, images, samplers, pipelines, command recording, fences, semaphores. Tests run in the `test-metal-macos` CI job; no Mac has been used for this work yet |
 
 iOS and Android are post-1.0.
 
@@ -40,7 +42,10 @@ iOS and Android are post-1.0.
 |-------|------|
 | `tpt-matrix-core` | Error type, runtime library loading, generated Vulkan FFI |
 | `tpt-matrix-device` | Device, queues, VRAM sub-allocator, buffers, images, samplers |
-| `tpt-matrix-compute` | Pipelines, descriptor sets, command recording, fences, semaphores |
+| `tpt-matrix-compute` | Vulkan pipelines, descriptor sets, command recording, fences, semaphores |
+| `tpt-matrix-dx12` | Direct3D 12 compute backend (Windows) |
+| `tpt-matrix-metal` | Metal compute backend (macOS) |
+| `tpt-matrix-conformance` | Shared conformance suite that every backend runs (test support) |
 | `tpt-matrix` | Facade that re-exports the selected backend |
 
 ## Building
@@ -52,15 +57,26 @@ cargo test --workspace
 
 Running the GPU tests needs a Vulkan 1.2 driver. On Linux without a GPU, install
 Lavapipe (`mesa-vulkan-drivers`) and set `VK_ICD_FILENAMES` to its ICD file.
+The DX12 tests need Windows; the Metal tests need macOS. Each skips with a message
+when no device is found, unless `TPT_MATRIX_REQUIRE_GPU` is set.
 
-## Regenerating the Vulkan bindings
+## Regenerating the bindings
 
 ```sh
 python tools/ffi-gen/gen_vulkan.py <path/to/vk.xml> crates/tpt-matrix-core/src/vulkan/sys.rs
+python tools/ffi-gen/gen_metal.py          # writes crates/tpt-matrix-metal/src/ffi.rs
 ```
 
-The output is deterministic. CI regenerates it from the upstream registry and
-fails on any diff.
+The Vulkan output is deterministic and CI regenerates it from the upstream registry.
+The Metal bindings come from the method table in `tools/ffi-gen/gen_metal.py`, because
+the Metal headers ship only with the macOS SDK. CI checks both outputs for drift.
+
+## Testing and checks
+
+- Fuzzing: the SPIR-V and DXIL loaders have libFuzzer targets in `fuzz/`. See
+  [docs/fuzzing.md](docs/fuzzing.md) for how to run them, which needs Linux.
+- Benchmarks against wgpu (startup time, binary size, dependency audit): see
+  [docs/benchmarks.md](docs/benchmarks.md).
 
 ## License
 
