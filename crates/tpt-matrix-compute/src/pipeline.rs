@@ -24,6 +24,7 @@ use crate::shader::ShaderModule;
 
 /// The resource type a shader binding expects. Binding `i` takes the kind at index `i`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum BindingKind {
     /// `buffer` block: read and write.
     StorageBuffer,

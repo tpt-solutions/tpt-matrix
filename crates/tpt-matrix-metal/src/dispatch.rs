@@ -26,6 +26,7 @@ const COMMAND_BUFFER_STATUS_ERROR: usize = 5;
 /// One argument to a kernel. Buffers, textures and samplers each have their own index space,
 /// numbered in the order they appear in the binding list.
 #[derive(Clone, Copy)]
+#[non_exhaustive]
 pub enum Binding<'a> {
     /// A buffer, bound with `[[buffer(n)]]` in the shader.
     Buffer(&'a Buffer),

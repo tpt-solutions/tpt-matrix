@@ -60,6 +60,7 @@ impl ShaderModule {
 
 /// The resource type a shader binding expects. Binding `i` takes the kind at index `i`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum BindingKind {
     /// A read-write buffer (`RWByteAddressBuffer` or `RWStructuredBuffer` in HLSL).
     StorageBuffer,
@@ -258,6 +259,7 @@ impl ComputePipeline {
 
 /// A resource passed to a binding.
 #[derive(Clone, Copy)]
+#[non_exhaustive]
 pub enum Resource<'a> {
     /// For a [`BindingKind::StorageBuffer`] binding.
     StorageBuffer(&'a StorageBuffer),
@@ -474,10 +476,16 @@ fn write_sampler(device: &Arc<DeviceInner>, heap: &HeapRes, slot: u32, desc: Sam
         match desc.filter {
             tpt_matrix_device::Filter::Nearest => ffi::FILTER_MIN_MAG_MIP_POINT,
             tpt_matrix_device::Filter::Linear => ffi::FILTER_MIN_MAG_MIP_LINEAR,
+            _ => unreachable!(
+                "unhandled filter variant: this backend predates the tpt-matrix-device enum"
+            ),
         },
         match desc.address {
             tpt_matrix_device::AddressMode::Repeat => ffi::TEXTURE_ADDRESS_MODE_WRAP,
             tpt_matrix_device::AddressMode::ClampToEdge => ffi::TEXTURE_ADDRESS_MODE_CLAMP,
+            _ => unreachable!(
+                "unhandled address mode variant: this backend predates the tpt-matrix-device enum"
+            ),
         },
     );
     let d3d = D3dSamplerDesc {

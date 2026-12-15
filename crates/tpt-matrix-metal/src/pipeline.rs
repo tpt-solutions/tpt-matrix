@@ -49,6 +49,7 @@ pub struct ShaderModule {
 
 /// What a shader binding expects. Matches the other backends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum BindingKind {
     /// A read-write buffer (`device` memory in MSL).
     StorageBuffer,
@@ -62,6 +63,7 @@ pub enum BindingKind {
 
 /// A resource to bind to a [`BindingKind`] slot.
 #[derive(Clone, Copy)]
+#[non_exhaustive]
 pub enum Resource<'a> {
     /// For a [`BindingKind::StorageBuffer`] binding.
     StorageBuffer(&'a crate::StorageBuffer),

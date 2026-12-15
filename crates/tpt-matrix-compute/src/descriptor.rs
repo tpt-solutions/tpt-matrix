@@ -19,6 +19,7 @@ use crate::pipeline::{BindingKind, ComputePipeline};
 
 /// A resource to bind to one slot. Borrowed for the call; the set keeps its own clone.
 #[derive(Clone, Copy)]
+#[non_exhaustive]
 pub enum Resource<'a> {
     /// A storage buffer, for a [`BindingKind::StorageBuffer`] slot.
     StorageBuffer(&'a StorageBuffer),

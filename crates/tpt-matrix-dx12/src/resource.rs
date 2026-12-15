@@ -437,6 +437,9 @@ pub(crate) fn dxgi_format(format: ImageFormat) -> u32 {
         ImageFormat::R32Float => ffi::DXGI_FORMAT_R32_FLOAT,
         ImageFormat::Rgba32Float => ffi::DXGI_FORMAT_R32G32B32A32_FLOAT,
         ImageFormat::Rgba8Unorm => ffi::DXGI_FORMAT_R8G8B8A8_UNORM,
+        _ => unreachable!(
+            "unhandled image format variant: this backend predates the tpt-matrix-device enum"
+        ),
     }
 }
 
@@ -447,6 +450,9 @@ pub(crate) fn layout_state(layout: ImageLayout) -> Option<u32> {
         ImageLayout::General => Some(RESOURCE_STATE_UNORDERED_ACCESS),
         ImageLayout::TransferSrc => Some(RESOURCE_STATE_COPY_SOURCE),
         ImageLayout::TransferDst => Some(RESOURCE_STATE_COPY_DEST),
+        _ => unreachable!(
+            "unhandled image layout variant: this backend predates the tpt-matrix-device enum"
+        ),
     }
 }
 

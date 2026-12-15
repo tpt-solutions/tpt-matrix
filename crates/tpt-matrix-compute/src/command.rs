@@ -417,6 +417,9 @@ fn vk_layout(layout: ImageLayout) -> VkImageLayout {
         ImageLayout::General => VK_IMAGE_LAYOUT_GENERAL,
         ImageLayout::TransferSrc => VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
         ImageLayout::TransferDst => VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+        _ => unreachable!(
+            "unhandled image layout variant: this backend predates the tpt-matrix-device enum"
+        ),
     }
 }
 
@@ -438,6 +441,9 @@ fn layout_access(layout: ImageLayout, source: bool) -> (VkPipelineStageFlags, Vk
         (ImageLayout::TransferDst, _) => {
             (VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT)
         }
+        _ => unreachable!(
+            "unhandled image layout variant: this backend predates the tpt-matrix-device enum"
+        ),
     }
 }
 
@@ -473,6 +479,7 @@ fn image_region(image: &StorageImage) -> VkBufferImageCopy {
 
 /// The ordering a [`Recorder::barrier`] enforces, for buffer data.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Barrier {
     /// Shader writes become visible to later shader reads and writes.
     ComputeToCompute,

@@ -8,6 +8,7 @@
 
 /// Pixel formats supported for storage images in v1.0.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ImageFormat {
     /// One 32-bit float channel.
     R32Float,
@@ -31,6 +32,7 @@ impl ImageFormat {
 /// The layouts a storage image moves between. Callers name both ends of each
 /// transition, since the library does not track layouts across submissions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ImageLayout {
     /// Contents undefined. Only valid as the source of the first transition.
     Undefined,
@@ -44,6 +46,7 @@ pub enum ImageLayout {
 
 /// Texel filtering for a sampler.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Filter {
     /// Pick the nearest texel.
     Nearest,
@@ -53,6 +56,7 @@ pub enum Filter {
 
 /// Behaviour for coordinates outside `[0, 1]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum AddressMode {
     /// Repeat the texture.
     Repeat,

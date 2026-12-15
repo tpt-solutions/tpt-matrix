@@ -44,6 +44,7 @@ impl Drop for InstanceInner {
 
 /// Coarse classification of a physical GPU.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum AdapterKind {
     /// A discrete GPU with its own memory.
     Discrete,

@@ -29,6 +29,7 @@ use crate::resource::{dxgi_format, layout_state, StorageBuffer, StorageImage};
 /// barrier, so each variant is recorded the same way. The variants exist so that
 /// code written against the Vulkan backend compiles unchanged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Barrier {
     /// Shader writes become visible to later shader reads and writes.
     ComputeToCompute,

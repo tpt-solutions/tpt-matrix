@@ -108,6 +108,9 @@ fn pixel_format(format: ImageFormat) -> usize {
         ImageFormat::R32Float => PIXEL_FORMAT_R32_FLOAT,
         ImageFormat::Rgba32Float => PIXEL_FORMAT_RGBA32_FLOAT,
         ImageFormat::Rgba8Unorm => PIXEL_FORMAT_RGBA8_UNORM,
+        _ => unreachable!(
+            "unhandled image format variant: this backend predates the tpt-matrix-device enum"
+        ),
     }
 }
 
@@ -278,10 +281,16 @@ impl Sampler {
         let filter = match desc.filter {
             Filter::Nearest => 0usize,
             Filter::Linear => 1,
+            _ => unreachable!(
+                "unhandled filter variant: this backend predates the tpt-matrix-device enum"
+            ),
         };
         let address = match desc.address {
             AddressMode::ClampToEdge => 0usize,
             AddressMode::Repeat => 2,
+            _ => unreachable!(
+                "unhandled address mode variant: this backend predates the tpt-matrix-device enum"
+            ),
         };
         // SAFETY: `d` is a valid descriptor. Each setter takes an `NSUInteger` and returns
         // nothing.
