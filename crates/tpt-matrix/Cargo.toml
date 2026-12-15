@@ -17,7 +17,8 @@ publish = false
 
 [features]
 default = ["vulkan"]
-# Backends. At least one must be enabled.
+# Backends. `vulkan` is always required: the top-level names are Vulkan. `dx12` and `metal`
+# are optional and additive on top of it.
 vulkan = ["tpt-matrix-device/vulkan", "tpt-matrix-compute/vulkan"]
 # Direct3D 12 compute, Windows only. Exposed as `tpt_matrix::dx12`; the top-level names stay on Vulkan.
 dx12 = ["dep:tpt-matrix-dx12"]

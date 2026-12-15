@@ -50,7 +50,10 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 #[cfg(not(feature = "vulkan"))]
-compile_error!("tpt-matrix needs a backend feature. Enable `vulkan` (the default).");
+compile_error!(
+    "tpt-matrix requires the `vulkan` feature (the default): the top-level API is Vulkan. \
+     `dx12` and `metal` are optional additions on top of it."
+);
 
 /// Backend selection and the backend contract.
 pub mod backend {
