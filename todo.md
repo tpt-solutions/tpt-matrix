@@ -141,11 +141,11 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 - [ ] Verify zero-copy path from `tpt-math` image tensors into StorageBuffers
 - [ ] Run convolution and edge-detection shaders in `tpt-cv` through tpt-matrix
 - [ ] Integrate with `tpt-physics` for particle or rigid-body dispatch and CPU-side readback
-- [ ] Benchmark startup time against wgpu
-- [ ] Benchmark release binary size against wgpu
-- [ ] Audit dependency count and licenses against wgpu (`cargo tree`, `cargo deny`)
-- [ ] Publish benchmark results in the repo
-- [ ] Confirm Phase 4 success criteria from the spec; record outcome
+- [x] Benchmark startup time against wgpu
+- [x] Benchmark release binary size against wgpu
+- [x] Audit dependency count and licenses against wgpu (`cargo tree`, `cargo deny`)
+- [x] Publish benchmark results in the repo (`docs/benchmarks.md`)
+- [ ] Confirm Phase 4 success criteria from the spec; record outcome (recorded in `docs/benchmarks.md`: benchmarks done, `tpt-cv` replacement not done)
 
 **Phase exit:** benchmarks confirm the supply-chain and performance wins claimed in the spec. Versioning moves past 0.x only when this passes.
 
