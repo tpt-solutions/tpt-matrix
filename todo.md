@@ -83,13 +83,13 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 
 - [x] Design `Backend` trait covering device, buffer, image, sampler, pipeline, command, and sync types
 - [x] Put the Vulkan implementation behind the trait
-- [ ] Add cargo features: `vulkan`, `metal`, `dx12`
+- [x] Add cargo features: `vulkan`, `metal`, `dx12`
 - [x] Define shader-blob loading convention (one blob per backend per shader)
 - [x] Build the facade crate `tpt-matrix` that re-exports the selected backend
 - [x] Verify the public API is identical across backends (compile-time check)
 - [x] Write API stability review and document the public surface
 
-**Phase exit:** the facade compiles with each feature flag and exposes one consistent API.
+**Phase exit:** the facade compiles with `vulkan` alone and with each optional feature (`dx12`, `metal`) added to it, and exposes one consistent API. `vulkan` is always required (see `docs/api-stability.md`).
 
 ---
 
@@ -117,7 +117,7 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 - [x] Write HLSL compute shaders for the add-arrays test; compile to DXIL with dxc offline; commit source and blob
 - [x] Implement the DX12 side of the `Backend` trait (images, samplers, and semaphores included)
 - [x] Add Windows CI runner with DX12 tests (WARP or hardware)
-- [ ] Verify all Phase 2 tests pass on DX12
+- [ ] Verify all Phase 2 tests pass on DX12 (buffer lifetime, oversized allocation, and access checks pass on hardware in `crates/tpt-matrix-dx12/tests/phase2_allocator.rs`; block reuse after fragmentation does not apply, because DX12 has no sub-allocator)
 
 **Phase exit:** same test suite passes on Vulkan, Metal, and DX12.
 
@@ -127,7 +127,7 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 
 - [x] Write offline shader build script under `tools/` (not `build.rs`) that regenerates blobs from sources
 - [x] Add CI check that committed blobs match a fresh rebuild from sources
-- [ ] Build a shared conformance test suite that runs on every backend
+- [x] Build a shared conformance test suite that runs on every backend
 - [x] Add golden-output tests for numeric results (float tolerance rules defined)
 - [x] Document the shader authoring rules (GLSL, MSL, HLSL bindings and layout)
 

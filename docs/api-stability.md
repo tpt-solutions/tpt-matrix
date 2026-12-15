@@ -48,9 +48,9 @@ types of the selected backend, and a compile-time check in
 supply them. With only the Vulkan backend, that check guards against drift. When
 Metal and DX12 are added, the same check must pass for each one.
 
-Backend features are additive: enabling `metal` must not remove anything from
-`vulkan`. The one exception is the `compile_error!` that requires at least one
-backend.
+Backend features are additive: enabling `metal` or `dx12` must not remove anything from
+`vulkan`. `vulkan` is always required, because the top-level names are Vulkan. The
+`compile_error!` in the facade enforces this, so `--no-default-features` alone fails.
 
 ## Known open items before a freeze
 
@@ -58,7 +58,9 @@ backend.
   bound only through descriptor sets, because Vulkan 1.2 push descriptors are
   not used.
 - Sampled images. Only storage images and samplers are bound today.
-- The `Resource` and `BindingKind` enums may need a non-exhaustive marker before
-  a freeze, so that new binding kinds do not break callers.
-- `ImageFormat` lists three formats. Adding formats is a minor change only if
-  the enum is non-exhaustive.
+- Done: the public enums that callers match on are `#[non_exhaustive]`:
+  `Resource`, `BindingKind`, `Barrier`, `Binding`, `ImageFormat`, `ImageLayout`,
+  `Filter`, `AddressMode` and `AdapterKind`. Adding a variant is therefore not a
+  breaking change. Inside the workspace, the backends match these enums with an
+  `unreachable!` arm, so a variant added to `tpt-matrix-device` without a backend
+  update fails at its first use, not at compile time.
