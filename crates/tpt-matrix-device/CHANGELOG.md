@@ -20,3 +20,8 @@ not yet published; the workspace changelog is [../../CHANGELOG.md](../../CHANGEL
 - `backend::Backend` trait, implemented by `Vulkan`, with `Selected` for the feature set.
 - Feature `vulkan` (default). Without it, only the backend-neutral `backend` module is
   built.
+
+### Changed
+
+- `AdapterKind`, `ImageFormat`, `ImageLayout`, `Filter` and `AddressMode` are
+  `#[non_exhaustive]`. Matches need a wildcard arm.

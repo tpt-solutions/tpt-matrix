@@ -13,4 +13,4 @@ not yet published; the workspace changelog is [../../CHANGELOG.md](../../CHANGEL
 - Tolerance rules: relative `1e-6` when the expected magnitude exceeds 1, absolute
   otherwise. NaN always fails. `check_exact` for copies.
 - `Reference` backend on the CPU and deterministic `inputs()`, with `N = 1024`.
-- Run on the Vulkan and DX12 backends.
+- Run on the Vulkan and DX12 backends, and on Metal (macOS, in the `test-metal-macos` CI job).

@@ -18,7 +18,8 @@ the Vulkan compute layer that the facade exposes.
   [`shaders/`](shaders/) and rebuilt by `tools/shaders/build_shaders.py`.
 - **`ComputePipeline::new(&device, &shader, entry, &[BindingKind])`.** The
   binding kinds are declared once, in slot order. `BindingKind` covers storage
-  buffers, uniform buffers, storage images, and samplers.
+  buffers, uniform buffers, storage images, and samplers. It is `#[non_exhaustive]`,
+  so match it with a wildcard arm.
 - **`DescriptorSet::new(&pipeline, &[Resource])`.** Binds concrete resources to
   the pipeline's slots. A resource whose kind does not match the declared binding
   returns an error.

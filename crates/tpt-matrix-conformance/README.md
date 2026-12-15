@@ -51,7 +51,7 @@ fn conforms() {
 }
 ```
 
-The Vulkan and DX12 backends each have a `tests/conformance.rs` that does this.
+The Vulkan, DX12 and Metal backends each have a `tests/conformance.rs` that does this.
 
 ## Requirements
 

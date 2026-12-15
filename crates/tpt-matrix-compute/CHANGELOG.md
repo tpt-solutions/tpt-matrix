@@ -18,3 +18,9 @@ not yet published; the workspace changelog is [../../CHANGELOG.md](../../CHANGEL
 - Precompiled SPIR-V in `shaders`: `ADD_ARRAYS_SPIRV`, `SCALE_UNIFORM_SPIRV`,
   `FILL_IMAGE_SPIRV`, `BOX_BLUR_SPIRV`, `PARTICLE_STEP_SPIRV`.
 - Tests: end-to-end Vulkan tests and the shared conformance suite.
+- Fuzz entry point `fuzz_validate_spirv`, built only under `cargo fuzz` (`--cfg fuzzing`).
+  It is `#[doc(hidden)]` and not part of the public API.
+
+### Changed
+
+- `Barrier`, `BindingKind` and `Resource` are `#[non_exhaustive]`. Matches need a wildcard arm.

@@ -21,6 +21,9 @@ or need the `Backend` trait without the facade.
   creates an instance. `adapters()` lists the physical GPUs, and
   `select_adapter()` picks a discrete GPU when one exists. `AdapterKind` says
   whether an adapter is discrete, integrated, or virtual.
+- **Non-exhaustive enums.** `AdapterKind`, `ImageFormat`, `ImageLayout`, `Filter`
+  and `AddressMode` are `#[non_exhaustive]`. Match them with a wildcard arm, so that new
+  variants are not breaking changes.
 - **`Device`.** `create_device(&adapter)` creates a logical device with a compute
   queue. `wait_idle()` blocks until submitted work is done.
 - **`StorageBuffer` and `UniformBuffer`.** Device-local buffers. `StorageBuffer`
