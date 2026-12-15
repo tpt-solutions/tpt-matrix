@@ -10,7 +10,8 @@ use tpt_matrix_core::{Error, Result};
 use crate::device::{CommandQueue, Device};
 use crate::dispatch::{encode_copy, encode_dispatch, Bound};
 use crate::fence::Fence;
-use crate::objc::{self, Id, Object};
+use crate::ffi;
+use crate::objc::Object;
 use crate::pipeline::{ComputePipeline, DescriptorSet};
 use crate::resource::StorageBuffer;
 use crate::semaphore::Semaphore;
@@ -282,9 +283,8 @@ pub fn submit_with(
                         // `MTLSharedEvent`. `encodeWaitForEvent:value:` takes an `id` and a
                         // `uint64_t` and returns nothing.
                         unsafe {
-                            objc::send2::<Id, u64, ()>(
+                            ffi::command_buffer::encode_wait_for_event_value(
                                 cmd.as_ptr(),
-                                objc::sel("encodeWaitForEvent:value:"),
                                 w.event.as_ptr(),
                                 *value,
                             );
@@ -298,9 +298,8 @@ pub fn submit_with(
                         // `MTLSharedEvent`. `encodeSignalEvent:value:` takes an `id` and a
                         // `uint64_t` and returns nothing.
                         unsafe {
-                            objc::send2::<Id, u64, ()>(
+                            ffi::command_buffer::encode_signal_event_value(
                                 cmd.as_ptr(),
-                                objc::sel("encodeSignalEvent:value:"),
                                 s.event.as_ptr(),
                                 *value,
                             );

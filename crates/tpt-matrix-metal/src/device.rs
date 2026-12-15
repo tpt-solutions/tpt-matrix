@@ -5,6 +5,7 @@ use std::ffi::{c_char, c_void, CStr};
 
 use tpt_matrix_core::{Error, Result};
 
+use crate::ffi;
 use crate::objc::{self, Id, Object};
 
 /// `MTLResourceStorageModeShared`: CPU and GPU share one allocation.
@@ -81,13 +82,13 @@ impl Device {
     pub fn name(&self) -> Result<String> {
         // SAFETY: `raw` is a valid `MTLDevice`, and `name` is a zero-argument property
         // that returns an `NSString *`.
-        let ns: Id = unsafe { objc::send0(self.raw.as_ptr(), objc::sel("name")) };
+        let ns: Id = unsafe { ffi::device::name(self.raw.as_ptr()) };
         if ns.is_null() {
             return Err(Error::Unsupported("MTLDevice name is unavailable"));
         }
         // SAFETY: `ns` is a valid `NSString`, and `UTF8String` returns a NUL-terminated
         // C string owned by the string. We copy it out before any autorelease pool drains.
-        let utf8: *const c_char = unsafe { objc::send0(ns, objc::sel("UTF8String")) };
+        let utf8: *const c_char = unsafe { ffi::ns_string::utf8_string(ns) };
         if utf8.is_null() {
             return Err(Error::Unsupported("MTLDevice name is not UTF-8"));
         }
@@ -110,12 +111,7 @@ impl Device {
         // `NSUInteger` length and `MTLResourceOptions` (an `NSUInteger`), and returns a new
         // `id<MTLBuffer>` that the caller owns.
         let ptr: Id = unsafe {
-            objc::send2(
-                self.raw.as_ptr(),
-                objc::sel("newBufferWithLength:options:"),
-                len,
-                STORAGE_MODE_SHARED,
-            )
+            ffi::device::new_buffer_with_length_options(self.raw.as_ptr(), len, STORAGE_MODE_SHARED)
         };
         if ptr.is_null() {
             return Err(Error::AllocationFailed { size: len as u64 });
@@ -124,7 +120,7 @@ impl Device {
         let raw = unsafe { Object::from_owned(ptr) };
         // SAFETY: `ptr` is a valid `MTLBuffer`. `contents` returns the CPU address of the
         // shared allocation, which stays valid for as long as `raw` is alive.
-        let contents: *mut c_void = unsafe { objc::send0(ptr, objc::sel("contents")) };
+        let contents: *mut c_void = unsafe { ffi::buffer::contents(ptr) };
         if contents.is_null() {
             return Err(Error::Unsupported(
                 "MTLBuffer contents is nil for shared storage",
@@ -142,7 +138,7 @@ impl Device {
 fn command_queue_for(device: &Object) -> Result<CommandQueue> {
     // SAFETY: `device` is a valid `MTLDevice`. `newCommandQueue` takes no arguments and
     // returns a new `id<MTLCommandQueue>` that the caller owns (the `new` rule).
-    let ptr: Id = unsafe { objc::send0(device.as_ptr(), objc::sel("newCommandQueue")) };
+    let ptr: Id = unsafe { ffi::device::new_command_queue(device.as_ptr()) };
     if ptr.is_null() {
         return Err(Error::Unsupported("MTLDevice newCommandQueue returned nil"));
     }

@@ -4,13 +4,14 @@
 //! Shaders, pipelines and descriptor sets. MSL source is compiled at run time, so no offline
 //! `.metallib` build is needed yet.
 
-use std::ffi::{c_char, c_void, CString};
+use std::ffi::{c_void, CString};
 use std::ptr;
 
 use tpt_matrix_core::{Error, Result};
 
 use crate::device::Device;
 use crate::dispatch::Bound;
+use crate::ffi;
 use crate::objc::{self, Id, Object};
 
 /// The `add_arrays` kernel in Metal Shading Language. Shipped as source.
@@ -95,9 +96,7 @@ fn ns_string(text: &str) -> Result<Object> {
     }
     // SAFETY: `class` is a valid `NSString` class object. `stringWithUTF8String:` takes a
     // NUL-terminated C string and returns an autoreleased string.
-    let ptr: Id = unsafe {
-        objc::send1::<*const c_char, Id>(class, objc::sel("stringWithUTF8String:"), c.as_ptr())
-    };
+    let ptr: Id = unsafe { ffi::ns_string::string_with_utf8_string(class, c.as_ptr()) };
     if ptr.is_null() {
         return Err(Error::Unsupported("NSString could not be created"));
     }
@@ -119,9 +118,8 @@ impl Device {
         // for an `NSError *`. The method returns a new `id<MTLLibrary>`, or nil with `error`
         // set.
         let ptr: Id = unsafe {
-            objc::send3(
+            ffi::device::new_library_with_source_options_error(
                 self.raw().as_ptr(),
-                objc::sel("newLibraryWithSource:options:error:"),
                 source.as_ptr(),
                 ptr::null_mut::<c_void>(),
                 &mut error as *mut Id,
@@ -144,9 +142,8 @@ impl Device {
         // out-pointer for an `NSError *`. The method returns a new pipeline, or nil with
         // `error` set.
         let ptr: Id = unsafe {
-            objc::send2(
+            ffi::device::new_compute_pipeline_state_with_function_error(
                 self.raw().as_ptr(),
-                objc::sel("newComputePipelineStateWithFunction:error:"),
                 function.raw.as_ptr(),
                 &mut error as *mut Id,
             )
@@ -167,13 +164,8 @@ impl Library {
         let name = ns_string(name)?;
         // SAFETY: `raw` is a valid `MTLLibrary` and `name` is a valid `NSString`. The method
         // returns a new `id<MTLFunction>` or nil.
-        let ptr: Id = unsafe {
-            objc::send1(
-                self.raw.as_ptr(),
-                objc::sel("newFunctionWithName:"),
-                name.as_ptr(),
-            )
-        };
+        let ptr: Id =
+            unsafe { ffi::library::new_function_with_name(self.raw.as_ptr(), name.as_ptr()) };
         if ptr.is_null() {
             return Err(Error::InvalidArgument(
                 "no function with that name in the library",

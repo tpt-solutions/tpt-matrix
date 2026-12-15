@@ -29,6 +29,8 @@ mod dispatch;
 #[cfg(target_os = "macos")]
 mod fence;
 #[cfg(target_os = "macos")]
+mod ffi;
+#[cfg(target_os = "macos")]
 mod objc;
 #[cfg(target_os = "macos")]
 mod pipeline;

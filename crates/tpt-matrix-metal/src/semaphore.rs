@@ -9,7 +9,8 @@ use std::cell::RefCell;
 use tpt_matrix_core::Result;
 
 use crate::device::Device;
-use crate::objc::{self, Id, Object};
+use crate::ffi;
+use crate::objc::{Id, Object};
 
 #[derive(Default)]
 pub(crate) struct SemState {
@@ -34,7 +35,7 @@ impl Semaphore {
     pub fn new(device: &Device) -> Result<Self> {
         // SAFETY: the device is a valid `MTLDevice`. `newSharedEvent` takes no arguments and
         // returns a new `id<MTLSharedEvent>` that the caller owns (the `new` rule).
-        let ptr: Id = unsafe { objc::send0(device.raw().as_ptr(), objc::sel("newSharedEvent")) };
+        let ptr: Id = unsafe { ffi::device::new_shared_event(device.raw().as_ptr()) };
         if ptr.is_null() {
             return Err(tpt_matrix_core::Error::Unsupported(
                 "MTLDevice newSharedEvent returned nil",

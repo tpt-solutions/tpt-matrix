@@ -4,12 +4,11 @@
 //! Storage buffers, uniform buffers, storage images and samplers, with the same names and
 //! method signatures as the other backends.
 
-use std::ffi::c_void;
-
 use tpt_matrix_core::{Error, Result};
 use tpt_matrix_device::{AddressMode, Filter, ImageFormat, SamplerDesc};
 
 use crate::device::{Buffer, CommandQueue, Device};
+use crate::ffi::{self, MtlRegion};
 use crate::objc::{self, Id, Object};
 
 /// `MTLPixelFormatR32Float`.
@@ -22,14 +21,6 @@ const PIXEL_FORMAT_RGBA8_UNORM: usize = 70;
 const TEXTURE_USAGE_READ_WRITE: usize = 1 | 2;
 /// `MTLStorageModeManaged`. Works on Intel and Apple silicon. CPU readback needs a sync.
 const STORAGE_MODE_MANAGED: usize = 1;
-
-/// `MTLRegion`: an origin and a size, three `NSUInteger`s each.
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct MtlRegion {
-    origin: [usize; 3],
-    size: [usize; 3],
-}
 
 fn to_usize(value: u64) -> Result<usize> {
     usize::try_from(value).map_err(|_| Error::InvalidArgument("offset does not fit in usize"))
@@ -136,9 +127,8 @@ impl StorageImage {
         // a pixel format, two `NSUInteger` sizes and a `BOOL`, and returns an autoreleased
         // descriptor, which `own_borrowed` retains.
         let desc_ptr: Id = unsafe {
-            objc::send4::<usize, usize, usize, bool, Id>(
+            ffi::texture_descriptor::texture_2d_descriptor_with_pixel_format_width_height_mipmapped(
                 class,
-                objc::sel("texture2DDescriptorWithPixelFormat:width:height:mipmapped:"),
                 pixel_format(format),
                 width as usize,
                 height as usize,
@@ -155,25 +145,13 @@ impl StorageImage {
         // SAFETY: `desc` is a valid descriptor. Both setters take an `NSUInteger` and return
         // nothing.
         unsafe {
-            objc::send1::<usize, ()>(
-                desc.as_ptr(),
-                objc::sel("setUsage:"),
-                TEXTURE_USAGE_READ_WRITE,
-            );
-            objc::send1::<usize, ()>(
-                desc.as_ptr(),
-                objc::sel("setStorageMode:"),
-                STORAGE_MODE_MANAGED,
-            );
+            ffi::texture_descriptor::set_usage(desc.as_ptr(), TEXTURE_USAGE_READ_WRITE);
+            ffi::texture_descriptor::set_storage_mode(desc.as_ptr(), STORAGE_MODE_MANAGED);
         }
         // SAFETY: the device and `desc` are valid. `newTextureWithDescriptor:` returns a new
         // `id<MTLTexture>` that the caller owns, or nil.
         let tex_ptr: Id = unsafe {
-            objc::send1::<Id, Id>(
-                device.raw().as_ptr(),
-                objc::sel("newTextureWithDescriptor:"),
-                desc.as_ptr(),
-            )
+            ffi::device::new_texture_with_descriptor(device.raw().as_ptr(), desc.as_ptr())
         };
         if tex_ptr.is_null() {
             let size = u64::from(width) * u64::from(height) * format.bytes_per_pixel();
@@ -236,9 +214,8 @@ impl StorageImage {
         // bytesPerRow:` reads `bytesPerRow * height` bytes from `data`, which the check above
         // makes exact, and returns nothing.
         unsafe {
-            objc::send4::<MtlRegion, usize, *const c_void, usize, ()>(
+            ffi::texture::replace_region_mipmap_level_with_bytes_bytes_per_row(
                 self.texture.as_ptr(),
-                objc::sel("replaceRegion:mipmapLevel:withBytes:bytesPerRow:"),
                 self.region(),
                 0,
                 data.as_ptr().cast(),
@@ -261,9 +238,8 @@ impl StorageImage {
         // mipmapLevel:` writes `bytesPerRow * height` bytes into `out`, which the check above
         // makes exact, and the GPU has finished writing the texture (see the sync above).
         unsafe {
-            objc::send4::<*mut c_void, usize, MtlRegion, usize, ()>(
+            ffi::texture::get_bytes_bytes_per_row_from_region_mipmap_level(
                 self.texture.as_ptr(),
-                objc::sel("getBytes:bytesPerRow:fromRegion:mipmapLevel:"),
                 out.as_mut_ptr().cast(),
                 self.row_bytes(),
                 self.region(),
@@ -291,7 +267,7 @@ impl Sampler {
         }
         // SAFETY: `class` is the valid `MTLSamplerDescriptor` class. `new` returns an owned
         // descriptor (the `new` rule).
-        let d_ptr: Id = unsafe { objc::send0(class, objc::sel("new")) };
+        let d_ptr: Id = unsafe { ffi::ns_object::new(class) };
         if d_ptr.is_null() {
             return Err(Error::Unsupported(
                 "sampler descriptor could not be created",
@@ -310,20 +286,16 @@ impl Sampler {
         // SAFETY: `d` is a valid descriptor. Each setter takes an `NSUInteger` and returns
         // nothing.
         unsafe {
-            objc::send1::<usize, ()>(d.as_ptr(), objc::sel("setMinFilter:"), filter);
-            objc::send1::<usize, ()>(d.as_ptr(), objc::sel("setMagFilter:"), filter);
-            objc::send1::<usize, ()>(d.as_ptr(), objc::sel("setSAddressMode:"), address);
-            objc::send1::<usize, ()>(d.as_ptr(), objc::sel("setTAddressMode:"), address);
-            objc::send1::<usize, ()>(d.as_ptr(), objc::sel("setRAddressMode:"), address);
+            ffi::sampler_descriptor::set_min_filter(d.as_ptr(), filter);
+            ffi::sampler_descriptor::set_mag_filter(d.as_ptr(), filter);
+            ffi::sampler_descriptor::set_s_address_mode(d.as_ptr(), address);
+            ffi::sampler_descriptor::set_t_address_mode(d.as_ptr(), address);
+            ffi::sampler_descriptor::set_r_address_mode(d.as_ptr(), address);
         }
         // SAFETY: the device and `d` are valid. `newSamplerStateWithDescriptor:` returns a new
         // `id<MTLSamplerState>` that the caller owns, or nil.
         let s_ptr: Id = unsafe {
-            objc::send1::<Id, Id>(
-                device.raw().as_ptr(),
-                objc::sel("newSamplerStateWithDescriptor:"),
-                d.as_ptr(),
-            )
+            ffi::device::new_sampler_state_with_descriptor(device.raw().as_ptr(), d.as_ptr())
         };
         if s_ptr.is_null() {
             return Err(Error::Unsupported("sampler state could not be created"));

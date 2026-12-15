@@ -96,7 +96,7 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 ## Phase 4: Metal backend (macOS)
 
 - [x] Generate Objective-C runtime FFI (`objc_msgSend` wrappers, class lookup) with no build step
-- [ ] Generate Metal compute FFI: MTLDevice, MTLCommandQueue, MTLComputeCommandEncoder, MTLBuffer, MTLTexture, MTLSamplerState, MTLFence/MTLEvent
+- [x] Generate Metal compute FFI: MTLDevice, MTLCommandQueue, MTLComputeCommandEncoder, MTLBuffer, MTLTexture, MTLSamplerState, MTLFence/MTLEvent
 - [ ] Write MSL compute shaders for the add-arrays test; compile to `.metallib` offline; commit source and blob
 - [ ] Port Phase 1 to Metal
 - [ ] Port Phase 2 allocator and command logic to Metal

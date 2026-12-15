@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use tpt_matrix_core::{Error, Result};
 
 use crate::device::{Buffer, CommandQueue};
+use crate::ffi;
 use crate::objc::{self, Id, Object};
 use crate::pipeline::PipelineState;
 use crate::resource::{Sampler, StorageImage};
@@ -53,32 +54,17 @@ impl Binding<'_> {
     }
 }
 
-/// `MTLSize`, passed by value to `dispatchThreadgroups:threadsPerThreadgroup:`. Its layout
-/// is three `NSUInteger`s, and the C ABI for a struct argument is the same on both Metal
-/// architectures, so passing it through a typed `objc_msgSend` cast is sound.
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct MtlSize {
-    width: usize,
-    height: usize,
-    depth: usize,
-}
-
-impl From<[usize; 3]> for MtlSize {
-    fn from(v: [usize; 3]) -> Self {
-        Self {
-            width: v[0],
-            height: v[1],
-            depth: v[2],
-        }
-    }
-}
-
-/// Starts a new encoder of the kind named by `selector` on `cmd`, and retains it.
-fn encoder(cmd: &Object, selector: &str) -> Result<Object> {
-    // SAFETY: `cmd` is a valid command buffer. The selector takes no arguments and returns a
+/// Starts a new encoder on `cmd` with `start` (one of the generated `command_buffer` encoder
+/// methods), and retains it.
+///
+/// # Safety
+///
+/// `start` must be a generated encoder constructor that takes a command buffer and returns a
+/// borrowed encoder. Passing any other function is undefined behaviour.
+fn encoder(cmd: &Object, start: unsafe fn(Id) -> Id) -> Result<Object> {
+    // SAFETY: `cmd` is a valid command buffer. `start` takes no arguments and returns a
     // borrowed encoder, which `own_borrowed` retains before we use it.
-    let ptr: Id = unsafe { objc::send0(cmd.as_ptr(), objc::sel(selector)) };
+    let ptr: Id = unsafe { start(cmd.as_ptr()) };
     if ptr.is_null() {
         return Err(Error::Unsupported("command buffer returned a nil encoder"));
     }
@@ -112,16 +98,10 @@ pub(crate) fn encode_dispatch(
             "too many buffers or images for one kernel",
         ));
     }
-    let enc = encoder(cmd, "computeCommandEncoder")?;
+    let enc = encoder(cmd, ffi::command_buffer::compute_command_encoder)?;
     // SAFETY: the encoder and the pipeline are valid. The method takes one `id` and returns
     // nothing.
-    unsafe {
-        objc::send1::<Id, ()>(
-            enc.as_ptr(),
-            objc::sel("setComputePipelineState:"),
-            pipeline,
-        );
-    }
+    unsafe { ffi::compute_command_encoder::set_compute_pipeline_state(enc.as_ptr(), pipeline) };
     let (mut next_buffer, mut next_texture, mut next_sampler) = (0usize, 0usize, 0usize);
     for item in bound {
         match item {
@@ -129,9 +109,8 @@ pub(crate) fn encode_dispatch(
                 // SAFETY: `object` is a valid `MTLBuffer`. `setBuffer:offset:atIndex:` takes an
                 // `id`, an `NSUInteger` offset and an `NSUInteger` index, and returns nothing.
                 unsafe {
-                    objc::send3::<Id, usize, usize, ()>(
+                    ffi::compute_command_encoder::set_buffer_offset_at_index(
                         enc.as_ptr(),
-                        objc::sel("setBuffer:offset:atIndex:"),
                         object.as_ptr(),
                         0,
                         next_buffer,
@@ -143,9 +122,8 @@ pub(crate) fn encode_dispatch(
                 // SAFETY: `object` is a valid `MTLTexture`. `setTexture:atIndex:` takes an `id`
                 // and an `NSUInteger` index, and returns nothing.
                 unsafe {
-                    objc::send2::<Id, usize, ()>(
+                    ffi::compute_command_encoder::set_texture_at_index(
                         enc.as_ptr(),
-                        objc::sel("setTexture:atIndex:"),
                         object.as_ptr(),
                         next_texture,
                     );
@@ -156,9 +134,8 @@ pub(crate) fn encode_dispatch(
                 // SAFETY: `object` is a valid `MTLSamplerState`. `setSamplerState:atIndex:` takes
                 // an `id` and an `NSUInteger` index, and returns nothing.
                 unsafe {
-                    objc::send2::<Id, usize, ()>(
+                    ffi::compute_command_encoder::set_sampler_state_at_index(
                         enc.as_ptr(),
-                        objc::sel("setSamplerState:atIndex:"),
                         object.as_ptr(),
                         next_sampler,
                     );
@@ -170,15 +147,14 @@ pub(crate) fn encode_dispatch(
     // SAFETY: `dispatchThreadgroups:threadsPerThreadgroup:` takes two `MTLSize` structs by
     // value and returns nothing. `MtlSize` has the matching layout.
     unsafe {
-        objc::send2::<MtlSize, MtlSize, ()>(
+        ffi::compute_command_encoder::dispatch_threadgroups_threads_per_threadgroup(
             enc.as_ptr(),
-            objc::sel("dispatchThreadgroups:threadsPerThreadgroup:"),
             groups.into(),
             threads_per_group.into(),
         );
     }
     // SAFETY: the encoder is valid and has not been ended.
-    unsafe { objc::send0::<()>(enc.as_ptr(), objc::sel("endEncoding")) };
+    unsafe { ffi::command_encoder::end_encoding(enc.as_ptr()) };
     Ok(())
 }
 
@@ -187,14 +163,13 @@ pub(crate) fn encode_copy(cmd: &Object, src: Id, dst: Id, len: usize) -> Result<
     if len == 0 {
         return Err(Error::InvalidArgument("copy length must be non-zero"));
     }
-    let enc = encoder(cmd, "blitCommandEncoder")?;
+    let enc = encoder(cmd, ffi::command_buffer::blit_command_encoder)?;
     // SAFETY: both buffers are valid and `len` is in bounds for each (checked by the caller).
     // `copyFromBuffer:sourceOffset:toBuffer:destinationOffset:size:` takes two `id`s and three
     // `NSUInteger`s and returns nothing.
     unsafe {
-        objc::send5::<Id, usize, Id, usize, usize, ()>(
+        ffi::blit_command_encoder::copy_from_buffer_source_offset_to_buffer_destination_offset_size(
             enc.as_ptr(),
-            objc::sel("copyFromBuffer:sourceOffset:toBuffer:destinationOffset:size:"),
             src,
             0,
             dst,
@@ -203,7 +178,7 @@ pub(crate) fn encode_copy(cmd: &Object, src: Id, dst: Id, len: usize) -> Result<
         );
     }
     // SAFETY: the encoder is valid and has not been ended.
-    unsafe { objc::send0::<()>(enc.as_ptr(), objc::sel("endEncoding")) };
+    unsafe { ffi::command_encoder::end_encoding(enc.as_ptr()) };
     Ok(())
 }
 
@@ -213,13 +188,13 @@ pub(crate) fn wait_completed(cmd: &Object, timeout: Option<Duration>) -> Result<
     match timeout {
         None => {
             // SAFETY: `cmd` is a committed command buffer, so waiting on it is allowed.
-            unsafe { objc::send0::<()>(cmd.as_ptr(), objc::sel("waitUntilCompleted")) };
+            unsafe { ffi::command_buffer::wait_until_completed(cmd.as_ptr()) };
         }
         Some(limit) => {
             let start = Instant::now();
             loop {
                 // SAFETY: `status` returns an `MTLCommandBufferStatus` (`NSUInteger`).
-                let status: usize = unsafe { objc::send0(cmd.as_ptr(), objc::sel("status")) };
+                let status = unsafe { ffi::command_buffer::status(cmd.as_ptr()) };
                 if status == COMMAND_BUFFER_STATUS_COMPLETED
                     || status == COMMAND_BUFFER_STATUS_ERROR
                 {
@@ -233,7 +208,7 @@ pub(crate) fn wait_completed(cmd: &Object, timeout: Option<Duration>) -> Result<
         }
     }
     // SAFETY: `status` returns an `MTLCommandBufferStatus` (`NSUInteger`).
-    let status: usize = unsafe { objc::send0(cmd.as_ptr(), objc::sel("status")) };
+    let status = unsafe { ffi::command_buffer::status(cmd.as_ptr()) };
     if status == COMMAND_BUFFER_STATUS_ERROR {
         return Err(Error::Backend {
             api: "MTLCommandBuffer",
@@ -306,20 +281,19 @@ impl CommandQueue {
     /// Makes GPU writes to a managed texture visible to the CPU, and waits for the copy.
     pub(crate) fn synchronize_texture(&self, texture: &Object) -> Result<()> {
         let cmd = self.commit(|cmd| {
-            let enc = encoder(cmd, "blitCommandEncoder")?;
+            let enc = encoder(cmd, ffi::command_buffer::blit_command_encoder)?;
             // SAFETY: `texture` is a valid managed `MTLTexture`. `synchronizeTexture:slice:level:`
             // takes an `id` and two `NSUInteger`s and returns nothing.
             unsafe {
-                objc::send3::<Id, usize, usize, ()>(
+                ffi::blit_command_encoder::synchronize_texture_slice_level(
                     enc.as_ptr(),
-                    objc::sel("synchronizeTexture:slice:level:"),
                     texture.as_ptr(),
                     0,
                     0,
                 );
             }
             // SAFETY: the encoder is valid and has not been ended.
-            unsafe { objc::send0::<()>(enc.as_ptr(), objc::sel("endEncoding")) };
+            unsafe { ffi::command_encoder::end_encoding(enc.as_ptr()) };
             Ok(())
         })?;
         wait_completed(&cmd, None)
@@ -330,7 +304,7 @@ impl CommandQueue {
     pub(crate) fn commit(&self, encode: impl FnOnce(&Object) -> Result<()>) -> Result<Object> {
         // SAFETY: the queue is a valid `MTLCommandQueue`. `commandBuffer` returns a borrowed
         // object, which `own_borrowed` retains before we use it.
-        let cmd_ptr: Id = unsafe { objc::send0(self.as_ptr(), objc::sel("commandBuffer")) };
+        let cmd_ptr: Id = unsafe { ffi::command_queue::command_buffer(self.as_ptr()) };
         if cmd_ptr.is_null() {
             return Err(Error::Unsupported(
                 "MTLCommandQueue commandBuffer returned nil",
@@ -340,7 +314,7 @@ impl CommandQueue {
         let cmd = unsafe { objc::own_borrowed(cmd_ptr) };
         encode(&cmd)?;
         // SAFETY: the command buffer is valid and every encoder in it has been ended.
-        unsafe { objc::send0::<()>(cmd.as_ptr(), objc::sel("commit")) };
+        unsafe { ffi::command_buffer::commit(cmd.as_ptr()) };
         Ok(cmd)
     }
 }
