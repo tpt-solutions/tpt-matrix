@@ -155,7 +155,7 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 
 - [x] Audit all `unsafe` blocks; document safety invariants at each site
 - [x] Run Miri on the pure-Rust parts where possible
-- [ ] Add fuzzing for parsers and loaders (blob loading, config)
+- [ ] Add fuzzing for parsers and loaders (blob loading, config): blob loaders fuzzed in `fuzz/` (see `docs/fuzzing.md`); no config loader exists yet
 - [ ] Test device-lost and out-of-memory paths on each backend
 - [x] Write rustdoc for every public item
 - [x] Write examples: add-arrays, image convolution, particle step
