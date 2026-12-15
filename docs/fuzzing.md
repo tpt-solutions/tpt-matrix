@@ -32,12 +32,14 @@ test, then delete the artifact.
 
 ## Results
 
-Run on 2026-12-16 in Ubuntu 26.04 (WSL2, x86_64), with AddressSanitizer, 120 seconds per target:
+Run on 2026-12-16 in Ubuntu 26.04 (WSL2, x86_64), with AddressSanitizer:
 
-| Target | Executions | Result |
-|---|---|---|
-| `spirv_header` | 72,472,348 | no crash, no assertion failure |
-| `dxil_container` | 71,080,422 | no crash, no assertion failure |
+| Target | Time | Executions | Result |
+|---|---|---|---|
+| `spirv_header` | 120 s | 72,472,348 | no crash, no assertion failure |
+| `spirv_header` | 600 s | 351,608,539 | no crash, no assertion failure |
+| `dxil_container` | 120 s | 71,080,422 | no crash, no assertion failure |
+| `dxil_container` | 600 s | 364,450,636 | no crash, no assertion failure |
 
 The harness was checked against a known bug: removing the DXIL size check made
 `dxil_container` fail within 90 seconds with the assertion "accepted a size that does not
