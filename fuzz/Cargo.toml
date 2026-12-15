@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Copyright (c) 2026 TPT Solutions
+
+# Coverage-guided fuzz targets for the blob loaders, run with `cargo +nightly fuzz run`.
+# This crate is outside the workspace on purpose: libfuzzer-sys and its tooling never reach
+# the library crates' dependency policy. See docs/fuzzing.md.
+
+[package]
+name = "tpt-matrix-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+tpt-matrix-compute = { path = "../crates/tpt-matrix-compute" }
+tpt-matrix-dx12 = { path = "../crates/tpt-matrix-dx12" }
+
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "spirv_header"
+path = "fuzz_targets/spirv_header.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "dxil_container"
+path = "fuzz_targets/dxil_container.rs"
+test = false
+doc = false

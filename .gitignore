@@ -22,3 +22,8 @@ desktop.ini
 # Generator scratch output (generated bindings are committed; scratch is not)
 tools/**/out/
 tools/**/tmp/
+
+# Fuzzing: build output, generated corpus and crash artifacts (see docs/fuzzing.md)
+fuzz/target/
+fuzz/corpus/
+fuzz/artifacts/
