@@ -8,9 +8,9 @@ This is the facade crate. Most users depend on it and nothing else. It
 re-exports the selected backend so application code does not name the layer
 crates.
 
-- **Vulkan 1.2** on Windows and Linux (default `vulkan` feature).
+- **Vulkan 1.2** on Windows and Linux (default `vulkan` feature, always required).
 - **Direct3D 12** on Windows (`dx12` feature). Exposed as `tpt_matrix::dx12`.
-- **Metal** on macOS is planned and not implemented.
+- **Metal** on macOS (`metal` feature). Exposed as `tpt_matrix::metal`.
 - **No build script, no runtime shader compiler.** Shaders are compiled offline
   and embedded with `include_bytes!`. Vulkan and DX12 libraries are loaded at
   run time, so the build does not link against them.
@@ -97,13 +97,17 @@ tpt-matrix = { ... }
 
 # Vulkan and Direct3D 12 (Windows).
 tpt-matrix = { ..., features = ["dx12"] }
+
+# Vulkan and Metal (macOS).
+tpt-matrix = { ..., features = ["metal"] }
 ```
 
-- The top-level names (`Instance`, `StorageBuffer`, `ComputePipeline`, ...) are
-  always the Vulkan types.
-- With `dx12`, the Direct3D 12 types live under `tpt_matrix::dx12`. They share the
-  same shape: `Instance`, `Device`, `StorageBuffer`, `UniformBuffer`,
-  `ComputePipeline`, `DescriptorSet`, `CommandPool`, `Fence`, `submit`.
+- `vulkan` is always required. The top-level names (`Instance`, `StorageBuffer`,
+  `ComputePipeline`, ...) are the Vulkan types, and the facade does not build without them.
+- With `dx12`, the Direct3D 12 types live under `tpt_matrix::dx12`. With `metal`, the Metal
+  types live under `tpt_matrix::metal`. Both have the same shape as the Vulkan types:
+  `Instance`, `Device`, `StorageBuffer`, `UniformBuffer`, `StorageImage`, `Sampler`,
+  `ComputePipeline`, `DescriptorSet`, `CommandPool`, `Fence`, `Semaphore`, `submit`.
 - `tpt_matrix::backend::Selected` names the backend chosen by the feature set.
   Code that is generic over backends can implement or use the
   `tpt_matrix::backend::Backend` trait.
@@ -112,6 +116,7 @@ tpt-matrix = { ..., features = ["dx12"] }
 
 | Path | Contents |
 |------|----------|
+| `dx12`, `metal` | The same types for the optional backends, when their features are on |
 | `Instance`, `Adapter`, `Device` | Loading the driver, choosing a GPU, creating a device |
 | `StorageBuffer`, `UniformBuffer`, `StorageImage`, `Sampler` | GPU resources |
 | `ImageFormat`, `ImageLayout`, `Filter`, `AddressMode`, `SamplerDesc` | Resource descriptions |
@@ -134,20 +139,24 @@ returned.
 `InUse` means the CPU tried to touch a buffer while submitted GPU work still
 uses it. Wait on the fence first.
 
+Metal reports a failed command buffer as `Backend`. It does not yet map device loss or
+out-of-memory to their own variants.
+
 ## Platform support
 
 | Platform | Backend | Status |
 |----------|---------|--------|
 | Windows | Vulkan | Implemented, tested on NVIDIA hardware |
-| Windows | DX12 | Compute subset: buffers, DXIL pipelines, fences. No images or samplers yet |
+| Windows | DX12 | Compute implemented: buffers, images, samplers, DXIL pipelines, fences, semaphores. Fences are reusable without an explicit reset call. Tested on NVIDIA and Intel hardware |
 | Linux | Vulkan | Implemented. Lavapipe CI job configured, not yet run |
-| macOS | Metal | Planned |
+| macOS | Metal | Implemented. Tests run in the `test-metal-macos` CI job; not yet run on Mac hardware since the latest changes |
 
 ## Requirements
 
 - Rust 1.75 or newer.
 - Vulkan 1.2 driver, or a Vulkan loader with Lavapipe for software rendering.
 - For DX12: Windows 10 or newer with a D3D12 driver (`d3d12.dll`, `dxgi.dll`).
+- For Metal: macOS with a Metal-capable GPU. The backend uses the system default device.
 - To rebuild shaders: `glslc` for GLSL, `dxc` for HLSL. Not needed to use the
   library. See [`docs/shader-authoring.md`](../../docs/shader-authoring.md).
 
@@ -165,6 +174,8 @@ alongside this one.
 | [`tpt-matrix-device`](../tpt-matrix-device/) | Instances, devices, memory, buffers, images, samplers |
 | [`tpt-matrix-compute`](../tpt-matrix-compute/) | Shaders, pipelines, descriptors, command recording, fences |
 | [`tpt-matrix-dx12`](../tpt-matrix-dx12/) | Direct3D 12 compute backend (Windows) |
+| [`tpt-matrix-metal`](../tpt-matrix-metal/) | Metal compute backend (macOS) |
+| [`tpt-matrix-conformance`](../tpt-matrix-conformance/) | Shared conformance suite, run by every backend (test support) |
 | `tpt-matrix` | This crate |
 
 Project-wide documentation: [design spec](../../spec.txt), [phased plan](../../todo.md),
