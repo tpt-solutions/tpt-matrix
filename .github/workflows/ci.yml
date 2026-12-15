@@ -89,6 +89,8 @@ jobs:
         run: |
           python3 tools/ffi-gen/gen_vulkan.py vk.xml crates/tpt-matrix-core/src/vulkan/sys.rs
           git diff --exit-code -- crates/tpt-matrix-core/src/vulkan/sys.rs
+      - name: Regenerate Metal FFI and compare with committed ffi.rs
+        run: python3 tools/ffi-gen/gen_metal.py --check
 
   shader-blobs-match-sources:
     runs-on: ubuntu-latest

@@ -18,6 +18,7 @@ Decisions that are not already fixed by `todo.md` (which overrides `spec.txt`).
   The generator is Python standard library only and emits only the closure of
   the commands the compute path uses.
 - Output is committed and formatted with rustfmt. CI regenerates it and fails on diff.
+- Metal bindings come from the `METHODS` table in `tools/ffi-gen/gen_metal.py`. There is no registry file, because the Metal headers ship only with the macOS SDK. The output is `crates/tpt-matrix-metal/src/ffi.rs`, and CI runs `--check`.
 - Libraries are opened at runtime: `LoadLibraryA` on Windows, `dlopen` elsewhere.
 
 ## Dependency policy
