@@ -24,11 +24,12 @@ use tpt_matrix::dx12::{Instance, StorageBuffer};
 | Storage buffers | Default heap, with copies through a staging path for host access. |
 | Uniform buffers | Upload heap, persistently mapped, 256-byte aligned. |
 | Compute pipelines | DXIL shaders with a root signature built from the binding kinds. |
+| Storage images, samplers | Implemented. Descriptors live in shader-visible descriptor heaps, and image and sampler copies are supported. |
 | Barriers and copies | UAV barriers and buffer copies. |
 | Fences | Signal and wait, with a keepalive for resources in flight. |
-| Storage images, samplers | Not implemented. Requests return `Error::Unsupported`. |
-| Semaphores, fence reset | Not implemented. |
-| Descriptor heaps | Not used. Bindings are root parameters (root UAV for storage, root CBV for uniform). |
+| Semaphores | Implemented, with `submit_with` for wait and signal semaphores. |
+| Fence reset | Not needed for reuse: the fence counts up with each submission. There is no explicit reset call. |
+| Descriptor bindings | Buffers are root parameters (root UAV for storage, root CBV for uniform). Images and samplers use descriptor tables in the heaps. |
 
 ## How it works
 
@@ -40,7 +41,9 @@ use tpt_matrix::dx12::{Instance, StorageBuffer};
   `include_bytes!`. A normal build never runs the compiler. Source and blob rules
   are in [`docs/shader-authoring.md`](../../docs/shader-authoring.md).
 - The `ShaderModule::from_dxil` check verifies the DXBC container header and
-  size before the driver sees the bytes.
+  size before the driver sees the bytes. The check is in `src/container.rs`, which
+  builds on every host so that the fuzz target can run on Linux. See
+  [`docs/fuzzing.md`](../../docs/fuzzing.md).
 - Allocations larger than the adapter's dedicated plus shared memory return
   `Error::AllocationFailed` before any driver call. The runtime also reports
   impossible sizes through `GetResourceAllocationInfo`, which is checked too.
@@ -62,16 +65,24 @@ use tpt_matrix::dx12::{Instance, StorageBuffer};
 
 ## Tests
 
-`tests/dx12_compute.rs` covers end-to-end dispatch, uniform buffers, host access
-during GPU work, copy round trips, binding validation, oversized allocations, and
-malformed DXIL. `tests/conformance.rs` runs the shared conformance suite. Tests
-skip with a message when no D3D12 device is available.
+- `tests/dx12_compute.rs` covers end-to-end dispatch, uniform buffers, host access
+  during GPU work, copy round trips, image upload and download, storage images written
+  by a shader, samplers and pipeline bindings, semaphore ordering and misuse, binding
+  validation, oversized allocations, and malformed DXIL.
+- `tests/phase2_allocator.rs` runs the buffer lifetime, oversized allocation and access
+  check tests from the Vulkan allocator suite. The block-reuse test does not apply, because
+  this backend has no sub-allocator.
+- `tests/conformance.rs` runs the shared conformance suite.
+
+Tests skip with a message when no D3D12 device is available. The results were checked on
+an NVIDIA GeForce RTX 3050 and an Intel UHD 770, which exercises the unified-memory path.
 
 ## Limits and notes
 
+- There is no fence reset. A fence is a timeline that counts up with each submission, so it
+  can be reused for later submissions without one.
 - The crate depends on `tpt-matrix-device` without its default `vulkan` feature,
   for the shared `Backend` trait only.
-- Images and samplers are the main gap before this backend matches Vulkan.
 
 ## License
 

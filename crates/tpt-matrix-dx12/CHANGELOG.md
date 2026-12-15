@@ -15,18 +15,23 @@ not yet published; the workspace changelog is [../../CHANGELOG.md](../../CHANGEL
 - Device, direct queue, command allocator and command lists.
 - Storage buffers (default heap, with staged host access) and uniform buffers (upload
   heap, persistently mapped).
-- DXIL compute pipelines with a root signature built from the binding kinds. Bindings are
+- Storage images and samplers, bound through shader-visible descriptor heaps, with image
+  upload, download and copies.
+- DXIL compute pipelines with a root signature built from the binding kinds. Buffers are
   root parameters: root UAV for storage, root CBV for uniform.
-- Resource barriers, buffer copies, fences with keepalives for in-flight resources.
+- Resource barriers, buffer copies, fences with keepalives for in-flight resources, and
+  semaphores with `submit_with`.
 - Allocations above the adapter's dedicated plus shared memory return
   `Error::AllocationFailed` before any driver call.
 - `shaders`: `ADD_ARRAYS_DXIL` and `SCALE_UNIFORM_DXIL`, compiled offline with dxc.
-- Tests: end-to-end dispatch, uniform buffers, host access during GPU work, copies,
-  binding validation, oversized allocations, malformed DXIL input, and the shared
-  conformance suite.
+- The DXIL container check lives in `container.rs`, which builds on every host, so the fuzz
+  target can call it on Linux.
+- Tests: end-to-end dispatch, uniform buffers, host access during GPU work, copies, images,
+  samplers, semaphores, binding validation, oversized allocations, malformed DXIL input, the
+  Phase 2 buffer tests, and the shared conformance suite.
 
 ### Not yet
 
-- Storage images and samplers (requests return `Error::Unsupported`).
-- Semaphores and fence reset.
-- Descriptor heaps; the backend uses root parameters only.
+- Explicit fence reset. Fences are timelines that count up, so they can be reused without
+  one.
+- Descriptor heaps are used only for images and samplers. Buffers stay as root parameters.
