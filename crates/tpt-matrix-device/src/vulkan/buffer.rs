@@ -6,12 +6,12 @@ use std::sync::Arc;
 
 use tpt_matrix_core::vulkan::check;
 use tpt_matrix_core::vulkan::sys::{
-    VkBuffer, VkBufferCreateInfo, VkBufferUsageFlags, VkMemoryRequirements,
-    VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+    VkBuffer, VkBufferCreateInfo, VkBufferUsageFlags, VkMemoryPropertyFlagBits,
+    VkMemoryRequirements, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
     VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
-    VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-    VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, VK_SHARING_MODE_EXCLUSIVE,
-    VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+    VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, VK_MEMORY_PROPERTY_HOST_CACHED_BIT,
+    VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,
+    VK_SHARING_MODE_EXCLUSIVE, VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
 };
 use tpt_matrix_core::{Error, Result};
 
@@ -37,12 +37,12 @@ unsafe impl Sync for BufferInner {}
 impl BufferInner {
     /// Creates a buffer of `size` bytes with `usage`, backed by host-visible memory.
     ///
-    /// Memory prefers a device-local heap, which is zero-copy on hardware with
-    /// resizable BAR or unified memory. Otherwise it is ordinary host-visible memory.
+    /// `preferred` names the memory properties to prefer when several heaps qualify.
     pub(crate) fn create(
         device: &Arc<DeviceInner>,
         size: u64,
         usage: VkBufferUsageFlags,
+        preferred: VkMemoryPropertyFlagBits,
     ) -> Result<Self> {
         let cmds = &device.cmds;
         let create = VkBufferCreateInfo {
@@ -70,7 +70,7 @@ impl BufferInner {
                 .find_memory_type(
                     req.memoryTypeBits,
                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-                    VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+                    preferred,
                 )
                 .ok_or(Error::NoSuitableDevice)?;
             let allocation = device.pools().allocate(device, req, memory_type)?;
@@ -180,11 +180,35 @@ macro_rules! device_buffer {
         impl $name {
             /// Creates a buffer of `size` bytes on `device`.
             pub fn new(device: &Device, size: u64) -> Result<Self> {
+                Self::with_preferred(device, size, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)
+            }
+
+            /// Creates a buffer of `size` bytes whose memory is host-cached, for reading
+            /// results back to the CPU.
+            ///
+            /// Reading a device-local buffer on the CPU is very slow on discrete GPUs, because
+            /// that memory is write-combined. Write the result with a copy from a
+            /// [`StorageBuffer`] (see `Recorder::copy_buffer`), wait for the submission, then
+            /// read this buffer.
+            pub fn new_readback(device: &Device, size: u64) -> Result<Self> {
+                Self::with_preferred(device, size, VK_MEMORY_PROPERTY_HOST_CACHED_BIT)
+            }
+
+            fn with_preferred(
+                device: &Device,
+                size: u64,
+                preferred: VkMemoryPropertyFlagBits,
+            ) -> Result<Self> {
                 if size == 0 {
                     return Err(Error::InvalidArgument("buffer size must be non-zero"));
                 }
                 Ok(Self {
-                    inner: Arc::new(BufferInner::create(&device.inner, size, $usage)?),
+                    inner: Arc::new(BufferInner::create(
+                        &device.inner,
+                        size,
+                        $usage,
+                        preferred,
+                    )?),
                 })
             }
 
