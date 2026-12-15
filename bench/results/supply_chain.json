@@ -15,15 +15,15 @@
     "apache_only": 2,
     "licences": {
       "MIT OR Apache-2.0": 55,
-      "MIT": 7,
       "Apache-2.0 OR MIT": 7,
+      "MIT": 7,
       "Zlib OR Apache-2.0 OR MIT": 6,
+      "BSD-2-Clause OR Apache-2.0 OR MIT": 2,
       "Apache-2.0 OR MIT OR Zlib": 2,
       "Apache-2.0": 2,
-      "BSD-2-Clause OR Apache-2.0 OR MIT": 2,
+      "ISC": 1,
       "Zlib": 1,
       "MIT OR Apache-2.0 OR Zlib": 1,
-      "ISC": 1,
       "(MIT OR Apache-2.0) AND Unicode-3.0": 1,
       "Apache-2.0/MIT": 1
     }
@@ -40,13 +40,13 @@
       "Zlib OR Apache-2.0 OR MIT": 8,
       "Apache-2.0 OR MIT": 8,
       "Apache-2.0": 3,
+      "BSD-2-Clause OR Apache-2.0 OR MIT": 2,
       "Zlib": 2,
       "Apache-2.0 OR MIT OR Zlib": 2,
       "MIT OR Apache-2.0 OR Zlib": 2,
       "Unlicense OR MIT": 2,
-      "BSD-2-Clause OR Apache-2.0 OR MIT": 2,
-      "MIT/Apache-2.0": 1,
       "ISC": 1,
+      "MIT/Apache-2.0": 1,
       "(MIT OR Apache-2.0) AND Unicode-3.0": 1,
       "Apache-2.0/MIT": 1
     }
