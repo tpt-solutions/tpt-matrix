@@ -40,22 +40,36 @@ impl ShaderModule {
     /// Wraps DXIL bytes, as produced by `dxc -T cs_6_0`. The size and the `DXBC` container
     /// header are checked here. The driver checks the shader when the pipeline is created.
     pub fn from_dxil(_device: &Device, dxil: &[u8]) -> Result<Self> {
-        // A DXBC container header is 32 bytes: magic, hash, version, total size, part count.
-        if dxil.len() < 32 || &dxil[..4] != b"DXBC" {
-            return Err(Error::InvalidArgument(
-                "not a DXIL container (missing DXBC header)",
-            ));
-        }
-        let total = u32::from_le_bytes([dxil[24], dxil[25], dxil[26], dxil[27]]) as usize;
-        if total != dxil.len() {
-            return Err(Error::InvalidArgument(
-                "DXIL container size does not match its header",
-            ));
-        }
+        check_dxil(dxil)?;
         Ok(Self {
             bytes: dxil.to_vec(),
         })
     }
+}
+
+/// Checks the DXBC container header of a DXIL blob, without touching the driver.
+fn check_dxil(dxil: &[u8]) -> Result<()> {
+    // A DXBC container header is 32 bytes: magic, hash, version, total size, part count.
+    if dxil.len() < 32 || &dxil[..4] != b"DXBC" {
+        return Err(Error::InvalidArgument(
+            "not a DXIL container (missing DXBC header)",
+        ));
+    }
+    let total = u32::from_le_bytes([dxil[24], dxil[25], dxil[26], dxil[27]]) as usize;
+    if total != dxil.len() {
+        return Err(Error::InvalidArgument(
+            "DXIL container size does not match its header",
+        ));
+    }
+    Ok(())
+}
+
+/// Fuzzing entry point: runs the container check on arbitrary bytes. Built only under
+/// `cargo fuzz` (`--cfg fuzzing`), so it is not part of the public API.
+#[cfg(fuzzing)]
+#[doc(hidden)]
+pub fn fuzz_check_dxil(dxil: &[u8]) -> bool {
+    check_dxil(dxil).is_ok()
 }
 
 /// The resource type a shader binding expects. Binding `i` takes the kind at index `i`.

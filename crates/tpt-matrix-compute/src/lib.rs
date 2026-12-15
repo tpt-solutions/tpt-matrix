@@ -28,6 +28,9 @@ pub use descriptor::{DescriptorSet, Resource};
 pub use fence::{submit, submit_with, Fence};
 pub use pipeline::{BindingKind, ComputePipeline};
 pub use semaphore::Semaphore;
+#[cfg(fuzzing)]
+#[doc(hidden)]
+pub use shader::fuzz_validate_spirv;
 pub use shader::ShaderModule;
 
 /// Precompiled SPIR-V blobs shipped with the crate, embedded at build time.

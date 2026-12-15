@@ -51,6 +51,9 @@ pub use command::{Barrier, CommandBuffer, CommandPool, Recorder};
 pub use device::{Adapter, Device, Instance};
 #[cfg(windows)]
 pub use fence::{submit, submit_with, Fence, Semaphore};
+#[cfg(all(fuzzing, windows))]
+#[doc(hidden)]
+pub use pipeline::fuzz_check_dxil;
 #[cfg(windows)]
 pub use pipeline::{BindingKind, ComputePipeline, DescriptorSet, Resource, ShaderModule};
 #[cfg(windows)]

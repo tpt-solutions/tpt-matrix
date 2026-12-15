@@ -18,6 +18,14 @@ const SPIRV_HEADER_WORDS: usize = 5;
 /// This is the only validation tpt-matrix does itself. It rejects blobs that are
 /// truncated, misaligned or not SPIR-V. It does not check the instructions;
 /// the driver does that when the module is created.
+/// Fuzzing entry point: runs the SPIR-V header check on arbitrary bytes. Built only under
+/// `cargo fuzz` (`--cfg fuzzing`), so it is not part of the public API.
+#[cfg(fuzzing)]
+#[doc(hidden)]
+pub fn fuzz_validate_spirv(spirv: &[u8]) -> bool {
+    validate_spirv(spirv).is_ok()
+}
+
 pub(crate) fn validate_spirv(spirv: &[u8]) -> Result<Vec<u32>> {
     if spirv.len() % 4 != 0 || spirv.len() < SPIRV_HEADER_WORDS * 4 {
         return Err(Error::InvalidArgument(
