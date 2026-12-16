@@ -24,6 +24,7 @@ pub(crate) struct SamplerInner {
 // SAFETY: the sampler handle is immutable after creation and used only through
 // recorded or bound commands, which keep this object alive.
 unsafe impl Send for SamplerInner {}
+// SAFETY: the same invariant as the `Send` impl above; the handle is immutable after creation.
 unsafe impl Sync for SamplerInner {}
 
 impl Drop for SamplerInner {

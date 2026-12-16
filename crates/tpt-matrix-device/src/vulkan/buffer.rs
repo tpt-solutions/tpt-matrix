@@ -32,6 +32,7 @@ pub(crate) struct BufferInner {
 // valid until this buffer is freed. Host access is refused while the GPU may
 // use the buffer, so the CPU never races the GPU on these bytes.
 unsafe impl Send for BufferInner {}
+// SAFETY: the same invariant as the `Send` impl above.
 unsafe impl Sync for BufferInner {}
 
 impl BufferInner {

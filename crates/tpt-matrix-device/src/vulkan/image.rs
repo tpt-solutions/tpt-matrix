@@ -45,6 +45,7 @@ pub(crate) struct ImageInner {
 // SAFETY: the image and view are immutable after creation. The GPU accesses
 // them only through recorded commands, and those keep this object alive.
 unsafe impl Send for ImageInner {}
+// SAFETY: the same invariant as the `Send` impl above.
 unsafe impl Sync for ImageInner {}
 
 impl Drop for ImageInner {

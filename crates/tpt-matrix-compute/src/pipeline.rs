@@ -70,6 +70,7 @@ pub(crate) struct PipelineInner {
 // SAFETY: all fields are immutable handles after creation. Pipelines are usable
 // from any thread. Destruction runs once, when the last Arc drops.
 unsafe impl Send for PipelineInner {}
+// SAFETY: the same invariant as the `Send` impl above.
 unsafe impl Sync for PipelineInner {}
 
 impl ComputePipeline {

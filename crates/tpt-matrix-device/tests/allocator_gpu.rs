@@ -10,6 +10,15 @@ use tpt_matrix_device::{Device, Instance, StorageBuffer};
 /// The tests in this file allocate GPU memory, and `many_buffers_span_blocks...` allocates
 /// about 160 MiB. Run in parallel, one test's allocation can exhaust the memory another needs,
 /// which shows up as `OutOfDeviceMemory`. The tests take this lock so they run one at a time.
+/// Skips with a message, or fails when `TPT_MATRIX_REQUIRE_GPU` is set, so CI cannot pass
+/// with zero GPU tests run.
+fn skip_or_require(reason: &str) {
+    if std::env::var_os("TPT_MATRIX_REQUIRE_GPU").is_some() {
+        panic!("no GPU, and TPT_MATRIX_REQUIRE_GPU is set: {reason}");
+    }
+    eprintln!("SKIP: {reason}");
+}
+
 static GPU_SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn serial() -> std::sync::MutexGuard<'static, ()> {
@@ -20,7 +29,7 @@ fn device() -> Option<Device> {
     let instance = match Instance::new("tpt-matrix allocator tests") {
         Ok(instance) => instance,
         Err(Error::LibraryUnavailable { tried }) => {
-            eprintln!("SKIP: no Vulkan loader among {:?}", tried);
+            skip_or_require(&format!("no Vulkan loader among {tried:?}"));
             return None;
         }
         Err(e) => panic!("instance creation failed: {e}"),

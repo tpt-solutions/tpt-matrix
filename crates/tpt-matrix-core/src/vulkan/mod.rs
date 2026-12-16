@@ -5,6 +5,9 @@
 
 pub mod loader;
 /// Generated Vulkan 1.2 compute FFI (see `tools/ffi-gen`).
+///
+/// Generated code has no per-block SAFETY comments, so the safety lint is off for this module only.
+#[allow(clippy::undocumented_unsafe_blocks)]
 pub mod sys;
 
 use crate::error::{Error, Result};

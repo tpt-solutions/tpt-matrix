@@ -32,6 +32,7 @@ pub(crate) struct SemaphoreInner {
 // SAFETY: the handle is immutable after creation. Vulkan semaphores may be used
 // from any thread. `signaled` is atomic.
 unsafe impl Send for SemaphoreInner {}
+// SAFETY: the same invariant as the `Send` impl above.
 unsafe impl Sync for SemaphoreInner {}
 
 impl Semaphore {

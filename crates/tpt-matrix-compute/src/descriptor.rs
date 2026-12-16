@@ -60,6 +60,7 @@ pub(crate) struct SetInner {
 // SAFETY: handles are immutable after creation. The set is written only inside
 // `new`, before it is shared. Vulkan allows one set to be used in several command buffers.
 unsafe impl Send for SetInner {}
+// SAFETY: the same invariant as the `Send` impl above.
 unsafe impl Sync for SetInner {}
 
 impl DescriptorSet {

@@ -35,6 +35,7 @@ pub(crate) struct Allocation {
 // SAFETY: `base` is an address into a mapping that is owned by the pool and
 // stays valid until the pool is destroyed. Callers keep the device alive.
 unsafe impl Send for Allocation {}
+// SAFETY: the same invariant as the `Send` impl above; the mapping is shared, never mutated here.
 unsafe impl Sync for Allocation {}
 
 impl Allocation {
