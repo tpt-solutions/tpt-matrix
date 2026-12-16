@@ -9,8 +9,8 @@
 //!
 //! Implemented: the system default device, command queues, shared-storage buffers, storage
 //! images, samplers, MSL compiled at run time into compute pipelines, descriptor sets, command
-//! recording (`CommandPool`, `CommandBuffer`, `Recorder`), fences, `submit`, and `submit_with`. Not yet
-//! implemented: the offline `.metallib` build and semaphores. See `todo.md`, Phase 4.
+//! recording (`CommandPool`, `CommandBuffer`, `Recorder`), fences, `submit`, and `submit_with`. Not planned: the
+//! offline `.metallib` build (see `docs/decisions.md`).
 //!
 //! Barriers and image layout transitions do not exist here. Metal tracks hazards between
 //! encoders itself.

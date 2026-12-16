@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // Copyright (c) 2026 TPT Solutions
 
-//! Shaders, pipelines and descriptor sets. MSL source is compiled at run time, so no offline
-//! `.metallib` build is needed yet.
+//! Shaders, pipelines and descriptor sets. MSL source is compiled at run time. The offline
+//! `.metallib` build is not planned (see `docs/decisions.md`).
 
 use std::ffi::{c_void, CString};
 use std::ptr;

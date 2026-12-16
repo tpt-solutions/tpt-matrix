@@ -36,7 +36,7 @@ pub fn create_system_default_device() -> Id {
 
 /// Registers or looks up a selector by name, for example `"UTF8String"`.
 ///
-/// Allocates a temporary C string on each call. That is fine for the scaffold; cache the
+/// Allocates a temporary C string on each call. That is fine for now; cache the
 /// result if this ever shows up in a profile.
 ///
 /// # Panics

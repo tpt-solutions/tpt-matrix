@@ -3,7 +3,7 @@
 
 [package]
 name = "tpt-matrix-metal"
-description = "Metal compute backend for tpt-matrix (macOS only, scaffold)"
+description = "Metal compute backend for tpt-matrix (macOS only)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
