@@ -23,7 +23,7 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 
 ## Phase 0: Project setup and governance
 
-- [ ] Create GitHub repo under TPT Solutions
+- [x] Create GitHub repo under TPT Solutions (exists at `tpt-solutions/tpt-matrix`; checked 2026-12-17 with a public API request)
 - [x] Set up Cargo workspace with the crates listed above
 - [x] Add `LICENSE-MIT` and `LICENSE-APACHE` with TPT Solutions copyright
 - [x] Add license headers and SPDX identifiers to source files
@@ -233,13 +233,12 @@ These need API decisions before the freeze, so none is started.
 - [x] README quick start: `doctor` and `add_arrays`, plus the DX12 and Metal commands.
 - [x] `templates/compute-starter`: a copyable starter with a kernel, committed SPIR-V, a library function, a test and a binary. Verified: it runs and its tests pass. It is a plain folder, not a `cargo generate` template.
 - [x] `dx12_add_arrays` and `metal_add_arrays` examples. Verified: DX12 on the RTX 3050. Metal type-checked for macOS only.
-- [ ] Side-by-side wgpu comparison. Snippets exist in `docs/migration-from-wgpu.md`, but they are not compiled against a pinned wgpu version.
+- [x] Side-by-side wgpu comparison. The migration guide links two complete programs: the wgpu 31 add-arrays in the bench harness (compiled and run on the RTX 3050) and the tpt-matrix `add_arrays` example.
 - [ ] Worked tpt-cv or tpt-physics integration example. Depends on the Phase 7 items in the sibling repos.
 - [ ] Tag-pinned git dependency. The template has the git form, with a comment. Pin a tag once the repository has one (an outward action, see Phase 9).
 
 ### Not done in this pass, and why
 
-- Phase 0 "Create GitHub repo": `origin` already points at `tpt-solutions/tpt-matrix`. `gh` is not installed here, so existence is not verified.
 - Phase 4 (Metal Phase 2 tests, Metal allocator): needs a Mac, and the allocator decision is open.
 - Phase 7 (tpt-cv branch, tpt-math zero-copy, tpt-physics dispatch): work in sibling repositories, which needs approval first.
 - Phase 8 (final API review, device-loss tests, config-loader fuzzing): the review is a decision for the maintainer. Device loss cannot be triggered deterministically. There is no config loader to fuzz.
