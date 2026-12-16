@@ -161,7 +161,7 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 - [x] Write rustdoc for every public item
 - [x] Write examples: add-arrays, image convolution, particle step
 - [x] Write migration guide from wgpu compute
-- [ ] Final API review before freeze
+- [x] Final API review before freeze (written in `docs/api-review.md`; the freeze waits for the checklist there)
 
 **Phase exit:** no undocumented `unsafe`, public API documented, examples build and run in CI.
 
@@ -210,10 +210,11 @@ Status after the second pass. "Verified" means run on the local RTX 3050 (Vulkan
 
 These need API decisions before the freeze, so none is started.
 
-- [ ] Device-only memory with a staging upload helper. Decide the API shape and which backends get it.
-- [ ] Push constants. Decide the size limit and the per-backend mapping.
-- [ ] GPU timestamp queries. Metal counter sampling does not behave like the Vulkan and DX12 timestamps, so the semantics need a decision first.
-- [ ] `Recorder::bind_buffer`, buffer offsets in `copy_buffer`, and indirect dispatch.
+- [ ] Device-only memory with a staging upload helper. Deferred to post-1.0 (see `docs/api-review.md`).
+- [ ] Push constants. Deferred to post-1.0 (see `docs/api-review.md`).
+- [ ] GPU timestamp queries. Deferred to post-1.0: Metal counter sampling does not match the Vulkan and DX12 timestamps (see `docs/api-review.md`).
+- [x] Buffer offsets: `Recorder::copy_buffer_range` on all three backends (Vulkan and DX12 verified on the RTX 3050; Metal type-checked for macOS).
+- [ ] `Recorder::bind_buffer` and indirect dispatch. Deferred to post-1.0 (see `docs/api-review.md`).
 
 ### Usability and automation
 
@@ -225,8 +226,8 @@ These need API decisions before the freeze, so none is started.
 
 - [x] `doctor` example: platform, Vulkan adapters, and whether `glslc` and `dxc` run. It does not report memory heaps, because the public API does not expose them.
 - [x] Decision: the conformance `Reference` backend is documented as suite-only, not as a GPU-less fallback. It computes three fixed operations, so calling it a fallback would mislead.
-- [ ] Cross-backend diff tool. Not started.
-- [ ] Dev-mode shader hot reload behind a feature flag. Not started.
+- [ ] Cross-backend diff tool. Deferred to post-1.0 (see `docs/api-review.md`).
+- [ ] Dev-mode shader hot reload behind a feature flag. Deferred to post-1.0 (see `docs/api-review.md`).
 
 ### Adoption: examples and templates
 
@@ -234,7 +235,7 @@ These need API decisions before the freeze, so none is started.
 - [x] `templates/compute-starter`: a copyable starter with a kernel, committed SPIR-V, a library function, a test and a binary. Verified: it runs and its tests pass. It is a plain folder, not a `cargo generate` template.
 - [x] `dx12_add_arrays` and `metal_add_arrays` examples. Verified: DX12 on the RTX 3050. Metal type-checked for macOS only.
 - [x] Side-by-side wgpu comparison. The migration guide links two complete programs: the wgpu 31 add-arrays in the bench harness (compiled and run on the RTX 3050) and the tpt-matrix `add_arrays` example.
-- [ ] Worked tpt-cv or tpt-physics integration example. Depends on the Phase 7 items in the sibling repos.
+- [ ] Worked tpt-cv or tpt-physics integration example. Depends on the Phase 7 items in the sibling repos, which are not changed without approval.
 - [ ] Tag-pinned git dependency. The template has the git form, with a comment. Pin a tag once the repository has one (an outward action, see Phase 9).
 
 ### Not done in this pass, and why
@@ -256,3 +257,10 @@ These need API decisions before the freeze, so none is started.
 - [ ] Neural material kernels
 - [ ] Subgroup operations
 - [ ] Async compute queues
+- [ ] Push constants (decision in `docs/api-review.md`: size limit and per-backend mapping)
+- [ ] GPU timestamp queries (Metal counter sampling differs from Vulkan and DX12 timestamps)
+- [ ] `Recorder::bind_buffer` and indirect dispatch
+- [ ] Device-only memory with a staging upload helper
+- [ ] Hazard checks for images, copy-to-copy ordering, and dispatch-to-dispatch ordering
+- [ ] Cross-backend diff tool
+- [ ] Dev-mode shader hot reload behind a feature flag
