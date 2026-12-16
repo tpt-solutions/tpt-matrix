@@ -770,3 +770,33 @@ fn copy_and_dispatch_hazards_are_checked_like_vulkan() {
         assert_eq!(out[i], a_data[i] + b_data[i], "element {i}");
     }
 }
+
+#[test]
+fn copy_buffer_range_moves_a_sub_range() {
+    let Some(device) = device() else { return };
+    let mut src = StorageBuffer::new(&device, 64).expect("src");
+    let mut dst = StorageBuffer::new(&device, 64).expect("dst");
+    let src_data: Vec<f32> = (0..16).map(|i| i as f32).collect();
+    src.write_f32(&src_data).expect("write src");
+    dst.write_f32(&[-1.0; 16]).expect("write dst");
+    let pool = CommandPool::new(&device).expect("pool");
+    let mut cb = pool.allocate().expect("cb");
+
+    // Copy src[8..12] (values 8..11) to dst[4..8].
+    cb.record(|r| r.copy_buffer_range(&src, 32, &dst, 16, 16))
+        .expect("record");
+    let fence = Fence::new(&device).expect("fence");
+    submit(std::slice::from_mut(&mut cb), &fence).expect("submit");
+    fence.wait(TIMEOUT).expect("wait");
+
+    let mut out = [0f32; 16];
+    dst.read_f32(&mut out).expect("read");
+    let mut expected = [-1f32; 16];
+    expected[4..8].copy_from_slice(&[8.0, 9.0, 10.0, 11.0]);
+    assert_eq!(out, expected);
+
+    let err = cb
+        .record(|r| r.copy_buffer_range(&src, 56, &dst, 0, 16))
+        .unwrap_err();
+    assert!(matches!(err, Error::InvalidArgument(_)), "{err:?}");
+}

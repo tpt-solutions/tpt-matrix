@@ -412,14 +412,31 @@ impl Recorder<'_> {
         dst: &StorageBuffer,
         size: u64,
     ) -> Result<()> {
-        if size == 0 || size > src.size() || size > dst.size() {
+        self.copy_buffer_range(src, 0, dst, 0, size)
+    }
+
+    /// Copies `size` bytes starting at `src_offset` in `src` to `dst` starting at `dst_offset`.
+    ///
+    /// Offsets and size must be multiples of 4 bytes. Both ranges must lie inside their buffers.
+    pub fn copy_buffer_range(
+        &mut self,
+        src: &StorageBuffer,
+        src_offset: u64,
+        dst: &StorageBuffer,
+        dst_offset: u64,
+        size: u64,
+    ) -> Result<()> {
+        let in_bounds = |offset: u64, len: u64, total: u64| {
+            len != 0 && offset.checked_add(len).is_some_and(|end| end <= total)
+        };
+        if !in_bounds(src_offset, size, src.size()) || !in_bounds(dst_offset, size, dst.size()) {
             return Err(Error::InvalidArgument(
-                "copy size must be non-zero and fit both buffers",
+                "copy range must be non-empty and inside both buffers",
             ));
         }
-        if size % 4 != 0 {
+        if size % 4 != 0 || src_offset % 4 != 0 || dst_offset % 4 != 0 {
             return Err(Error::InvalidArgument(
-                "copy size must be a multiple of 4 bytes",
+                "copy offsets and size must be multiples of 4 bytes",
             ));
         }
         if Arc::ptr_eq(&src.res, &dst.res) {
@@ -456,9 +473,9 @@ impl Recorder<'_> {
             copy_region(
                 self.list,
                 dst.res.resource.as_ptr(),
-                0,
+                dst_offset,
                 src.res.resource.as_ptr(),
-                0,
+                src_offset,
                 size,
             );
             transition(

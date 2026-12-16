@@ -160,7 +160,14 @@ pub(crate) fn encode_dispatch(
 }
 
 /// Encodes a buffer-to-buffer copy on `cmd`, in its own blit encoder, and ends that encoder.
-pub(crate) fn encode_copy(cmd: &Object, src: Id, dst: Id, len: usize) -> Result<()> {
+pub(crate) fn encode_copy(
+    cmd: &Object,
+    src: Id,
+    src_offset: usize,
+    dst: Id,
+    dst_offset: usize,
+    len: usize,
+) -> Result<()> {
     if len == 0 {
         return Err(Error::InvalidArgument("copy length must be non-zero"));
     }
@@ -172,9 +179,9 @@ pub(crate) fn encode_copy(cmd: &Object, src: Id, dst: Id, len: usize) -> Result<
         ffi::blit_command_encoder::copy_from_buffer_source_offset_to_buffer_destination_offset_size(
             enc.as_ptr(),
             src,
-            0,
+            src_offset,
             dst,
-            0,
+            dst_offset,
             len,
         );
     }
@@ -282,7 +289,7 @@ impl CommandQueue {
             ));
         }
         let (src, dst) = (src.object(), dst.object());
-        let cmd = self.commit(|cmd| encode_copy(cmd, src.as_ptr(), dst.as_ptr(), len))?;
+        let cmd = self.commit(|cmd| encode_copy(cmd, src.as_ptr(), 0, dst.as_ptr(), 0, len))?;
         wait_completed(&cmd, None)
     }
 

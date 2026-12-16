@@ -388,3 +388,31 @@ fn sampler_and_pipeline_bindings_are_created_and_checked() {
     .expect("mismatch must fail");
     assert!(matches!(err, Error::InvalidArgument(_)));
 }
+
+#[test]
+fn copy_buffer_range_moves_a_sub_range() {
+    let Some(device) = device() else { return };
+    let src_data: Vec<f32> = (0..16).map(|i| i as f32).collect();
+    let src = float_buffer(&device, &src_data);
+    let dst = float_buffer(&device, &[-1.0; 16]);
+    let pool = CommandPool::new(&device).expect("pool");
+    let mut cb = pool.allocate().expect("cb");
+
+    // Copy src[8..12] (values 8..11) to dst[4..8].
+    cb.record(|r| r.copy_buffer_range(&src, 32, &dst, 16, 16))
+        .expect("record");
+    let fence = run(&device, &mut cb);
+    fence.wait(TIMEOUT).expect("wait");
+
+    let mut out = [0f32; 16];
+    dst.read_f32(&mut out).expect("read");
+    let mut expected = [-1f32; 16];
+    expected[4..8].copy_from_slice(&[8.0, 9.0, 10.0, 11.0]);
+    assert_eq!(out, expected);
+
+    // A range that runs past the end is refused while recording.
+    let err = cb
+        .record(|r| r.copy_buffer_range(&src, 56, &dst, 0, 16))
+        .unwrap_err();
+    assert!(matches!(err, Error::InvalidArgument(_)), "{err:?}");
+}

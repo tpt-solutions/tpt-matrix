@@ -60,6 +60,7 @@ All notable changes are recorded here. The format follows
 - The Vulkan and DX12 recorders check buffer hazards: a shader reading a buffer that a copy wrote, or a
   copy touching a buffer a shader wrote, with no barrier between them, fails `record`.
 - `Recorder::copy_buffer` rejects copying a buffer onto itself.
+- `Recorder::copy_buffer_range` copies byte ranges with offsets on all three backends.
 - The facade's `dx12` documentation no longer says storage images and samplers are missing.
 - Enabled the `clippy::undocumented_unsafe_blocks` lint across the workspace, and fixed the sites
   it found. The generated Vulkan FFI module is exempt.

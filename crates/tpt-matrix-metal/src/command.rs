@@ -26,7 +26,9 @@ enum Op {
     },
     Copy {
         src: Object,
+        src_offset: usize,
         dst: Object,
+        dst_offset: usize,
         len: usize,
     },
     /// A call that was invalid when it was recorded. Reported when the buffer is submitted.
@@ -97,7 +99,20 @@ impl CommandBuffer {
                     bound,
                     groups,
                 } => encode_dispatch(cmd, pipeline.as_ptr(), bound, *groups, *threads_per_group)?,
-                Op::Copy { src, dst, len } => encode_copy(cmd, src.as_ptr(), dst.as_ptr(), *len)?,
+                Op::Copy {
+                    src,
+                    src_offset,
+                    dst,
+                    dst_offset,
+                    len,
+                } => encode_copy(
+                    cmd,
+                    src.as_ptr(),
+                    *src_offset,
+                    dst.as_ptr(),
+                    *dst_offset,
+                    *len,
+                )?,
                 Op::Invalid(message) => return Err(Error::InvalidArgument(message)),
             }
         }
@@ -167,16 +182,34 @@ impl<'a> Recorder<'a> {
         dst: &StorageBuffer,
         len: u64,
     ) -> Result<()> {
-        let len = usize::try_from(len).map_err(|_| Error::InvalidArgument("copy too large"))?;
-        if len as u64 > src.size() || len as u64 > dst.size() {
+        self.copy_buffer_range(src, 0, dst, 0, len)
+    }
+
+    /// Records a copy of `len` bytes starting at `src_offset` in `src` to `dst` at `dst_offset`.
+    pub fn copy_buffer_range(
+        &mut self,
+        src: &StorageBuffer,
+        src_offset: u64,
+        dst: &StorageBuffer,
+        dst_offset: u64,
+        len: u64,
+    ) -> Result<()> {
+        let fits = |offset: u64, len: u64, total: u64| {
+            offset.checked_add(len).is_some_and(|end| end <= total)
+        };
+        if !fits(src_offset, len, src.size()) || !fits(dst_offset, len, dst.size()) {
             return Err(Error::InvalidArgument(
                 "copy extends past the end of a buffer",
             ));
         }
+        let to_usize =
+            |v: u64| usize::try_from(v).map_err(|_| Error::InvalidArgument("copy too large"));
         self.ops.push(Op::Copy {
             src: src.object(),
+            src_offset: to_usize(src_offset)?,
             dst: dst.object(),
-            len,
+            dst_offset: to_usize(dst_offset)?,
+            len: to_usize(len)?,
         });
         Ok(())
     }
