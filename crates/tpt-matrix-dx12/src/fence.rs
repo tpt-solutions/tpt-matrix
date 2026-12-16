@@ -37,10 +37,12 @@ impl Fence {
     /// Blocks until the GPU finishes the work this fence was submitted with.
     ///
     /// Fails with [`Error::Timeout`] if that takes longer than `timeout`.
+    ///
+    /// Fails with `InvalidArgument` if nothing was ever submitted with this fence.
     pub fn wait(&self, timeout: Duration) -> Result<()> {
         let target = self.target.load(Ordering::Acquire);
         if target == 0 {
-            return Ok(());
+            return Err(Error::InvalidArgument("fence has never been submitted"));
         }
         self.device.wait_value(target, Some(timeout))
     }
@@ -255,3 +257,12 @@ pub fn submit_with(
         }
     }
 }
+
+/// Compile-time check that the shared fence methods keep their signatures. Never called.
+/// Each backend's fence carries the same check, so drift fails the build of that backend.
+#[allow(dead_code)]
+type FenceWait = fn(&Fence, Duration) -> Result<()>;
+#[allow(dead_code)]
+type FenceSignaled = fn(&Fence) -> Result<bool>;
+#[allow(dead_code)]
+const _FENCE_SURFACE: (FenceWait, FenceSignaled) = (Fence::wait, Fence::is_signaled);

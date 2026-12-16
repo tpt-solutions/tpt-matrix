@@ -12,6 +12,15 @@ use tpt_matrix_dx12::{
     Instance, Recorder, Resource, Result, ShaderModule, StorageBuffer, UniformBuffer,
 };
 
+/// Skips with a message, or fails when `TPT_MATRIX_REQUIRE_GPU` is set, so CI cannot pass
+/// with zero GPU tests run.
+fn skip_or_require(reason: &str) {
+    if std::env::var_os("TPT_MATRIX_REQUIRE_GPU").is_some() {
+        panic!("no GPU, and TPT_MATRIX_REQUIRE_GPU is set: {reason}");
+    }
+    eprintln!("SKIP: {reason}");
+}
+
 const TIMEOUT: Duration = Duration::from_secs(10);
 
 struct Dx12 {
@@ -129,7 +138,7 @@ fn d3d12_conforms_to_the_shared_suite() {
     let instance = Instance::new("conformance").expect("d3d12.dll");
     let adapter = instance.select_adapter().expect("adapter");
     let Ok(device) = instance.create_device(&adapter) else {
-        eprintln!("skipping: no D3D12 device");
+        skip_or_require("no D3D12 device");
         return;
     };
     let failures = run_suite(&Dx12 { device });

@@ -130,8 +130,8 @@ impl Device {
         if ptr.is_null() {
             return Err(Error::InvalidArgument("Metal source did not compile"));
         }
-        // SAFETY: `ptr` is non-null and owned, per the `new` rule.
         Ok(Library {
+            // SAFETY: `ptr` is non-null and owned, per the `new` rule.
             raw: unsafe { Object::from_owned(ptr) },
         })
     }
@@ -153,8 +153,8 @@ impl Device {
         if ptr.is_null() {
             return Err(Error::Unsupported("compute pipeline could not be created"));
         }
-        // SAFETY: `ptr` is non-null and owned, per the `new` rule.
         Ok(PipelineState {
+            // SAFETY: `ptr` is non-null and owned, per the `new` rule.
             raw: unsafe { Object::from_owned(ptr) },
         })
     }
@@ -173,8 +173,8 @@ impl Library {
                 "no function with that name in the library",
             ));
         }
-        // SAFETY: `ptr` is non-null and owned, per the `new` rule.
         Ok(Function {
+            // SAFETY: `ptr` is non-null and owned, per the `new` rule.
             raw: unsafe { Object::from_owned(ptr) },
         })
     }

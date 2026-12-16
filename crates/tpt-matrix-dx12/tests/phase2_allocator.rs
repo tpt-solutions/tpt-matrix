@@ -12,13 +12,34 @@
 use tpt_matrix_core::Error;
 use tpt_matrix_dx12::{Device, Instance, StorageBuffer};
 
+/// Skips with a message, or fails when `TPT_MATRIX_REQUIRE_GPU` is set, so CI cannot pass
+/// with zero GPU tests run.
+fn skip_or_require(reason: &str) {
+    if std::env::var_os("TPT_MATRIX_REQUIRE_GPU").is_some() {
+        panic!("no GPU, and TPT_MATRIX_REQUIRE_GPU is set: {reason}");
+    }
+    eprintln!("SKIP: {reason}");
+}
+
 fn device() -> Option<Device> {
-    let instance = Instance::new("dx12 phase 2 tests").ok()?;
-    let adapter = instance.select_adapter().ok()?;
+    let instance = match Instance::new("dx12 phase 2 tests") {
+        Ok(instance) => instance,
+        Err(e) => {
+            skip_or_require(&format!("no D3D12 runtime ({e})"));
+            return None;
+        }
+    };
+    let adapter = match instance.select_adapter() {
+        Ok(adapter) => adapter,
+        Err(e) => {
+            skip_or_require(&format!("no D3D12 adapter ({e})"));
+            return None;
+        }
+    };
     match instance.create_device(&adapter) {
         Ok(device) => Some(device),
         Err(e) => {
-            eprintln!("skipping: no D3D12 device ({e})");
+            skip_or_require(&format!("no D3D12 device ({e})"));
             None
         }
     }

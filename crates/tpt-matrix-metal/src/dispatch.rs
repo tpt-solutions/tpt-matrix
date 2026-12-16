@@ -185,6 +185,13 @@ pub(crate) fn encode_copy(cmd: &Object, src: Id, dst: Id, len: usize) -> Result<
 
 /// Waits until `cmd` finishes. With `timeout`, polls and returns `Timeout` if it has not
 /// finished in time. A GPU error becomes `Backend`.
+/// Whether the command buffer has finished, either completed or failed. Never blocks.
+pub(crate) fn command_buffer_finished(cmd: &Object) -> bool {
+    // SAFETY: `cmd` is a committed command buffer, and `status` only reads its state.
+    let status = unsafe { ffi::command_buffer::status(cmd.as_ptr()) };
+    status == COMMAND_BUFFER_STATUS_COMPLETED || status == COMMAND_BUFFER_STATUS_ERROR
+}
+
 pub(crate) fn wait_completed(cmd: &Object, timeout: Option<Duration>) -> Result<()> {
     match timeout {
         None => {

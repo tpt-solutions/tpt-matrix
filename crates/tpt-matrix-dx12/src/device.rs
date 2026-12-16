@@ -484,6 +484,7 @@ impl DeviceInner {
         // SAFETY: the queue and the semaphore fences are live (kept by `keeps`). Index 15 is
         // ID3D12CommandQueue::Wait.
         for &(fence, value) in &sync.waits {
+            // SAFETY: the queue and the fence are live, as stated above.
             check("ID3D12CommandQueue::Wait", unsafe {
                 let f: unsafe extern "system" fn(Ptr, Ptr, u64) -> Hresult =
                     method(self.queue.as_ptr(), vt::QUEUE_WAIT);
