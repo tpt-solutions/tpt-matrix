@@ -697,3 +697,76 @@ fn waiting_on_a_never_submitted_fence_is_an_error() {
         "a fence that was never submitted must not wait"
     );
 }
+
+#[test]
+fn copy_and_dispatch_hazards_are_checked_like_vulkan() {
+    let Some(device) = device() else { return };
+    let mut a = StorageBuffer::new(&device, bytes_of(N)).expect("a");
+    let mut b = StorageBuffer::new(&device, bytes_of(N)).expect("b");
+    let c = StorageBuffer::new(&device, bytes_of(N)).expect("c");
+    let d = StorageBuffer::new(&device, bytes_of(N)).expect("d");
+    let a_data: Vec<f32> = (0..N).map(|i| i as f32).collect();
+    let b_data: Vec<f32> = (0..N).map(|i| 2.0 * i as f32).collect();
+    a.write_f32(&a_data).expect("write a");
+    b.write_f32(&b_data).expect("write b");
+
+    let shader = ShaderModule::from_dxil(&device, shaders::ADD_ARRAYS_DXIL).expect("shader");
+    let pipeline = ComputePipeline::new(&device, &shader, "main", &[BindingKind::StorageBuffer; 3])
+        .expect("pipeline");
+    let set = DescriptorSet::new(
+        &pipeline,
+        &[
+            Resource::StorageBuffer(&a),
+            Resource::StorageBuffer(&b),
+            Resource::StorageBuffer(&c),
+        ],
+    )
+    .expect("set");
+    let pool = CommandPool::new(&device).expect("pool");
+    let mut cb = pool.allocate().expect("cb");
+    let groups = (N / 64) as u32;
+
+    // The shader writes c, then a copy reads c with no barrier between them.
+    let result = cb.record(|r| {
+        r.bind_pipeline(&pipeline);
+        r.bind_descriptor_set(&pipeline, &set)?;
+        r.dispatch(groups, 1, 1);
+        r.copy_buffer(&c, &d, bytes_of(N))
+    });
+    assert!(
+        matches!(result, Err(Error::InvalidArgument(_))),
+        "{result:?}"
+    );
+
+    // A copy writes c, then the shader reads c with no barrier between them.
+    let result = cb.record(|r| {
+        r.copy_buffer(&a, &c, bytes_of(N))?;
+        r.bind_pipeline(&pipeline);
+        r.bind_descriptor_set(&pipeline, &set)?;
+        r.dispatch(groups, 1, 1);
+        Ok(())
+    });
+    assert!(
+        matches!(result, Err(Error::InvalidArgument(_))),
+        "{result:?}"
+    );
+
+    // Ordered by a barrier, the same recording succeeds and computes a + b.
+    cb.record(|r| {
+        r.copy_buffer(&a, &c, bytes_of(N))?;
+        r.barrier(tpt_matrix_dx12::Barrier::TransferToCompute);
+        r.bind_pipeline(&pipeline);
+        r.bind_descriptor_set(&pipeline, &set)?;
+        r.dispatch(groups, 1, 1);
+        Ok(())
+    })
+    .expect("ordered recording");
+    let fence = Fence::new(&device).expect("fence");
+    submit(std::slice::from_mut(&mut cb), &fence).expect("submit");
+    fence.wait(TIMEOUT).expect("wait");
+    let mut out = vec![0f32; N];
+    c.read_f32(&mut out).expect("read");
+    for i in 0..N {
+        assert_eq!(out[i], a_data[i] + b_data[i], "element {i}");
+    }
+}

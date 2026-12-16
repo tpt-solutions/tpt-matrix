@@ -233,9 +233,14 @@ impl CommandBuffer {
         let mut recorder = Recorder {
             list: self.list.as_ptr(),
             keeps: Vec::new(),
+            hazards: Hazards::default(),
             _device: core::marker::PhantomData,
         };
-        let result = f(&mut recorder);
+        let recorded = f(&mut recorder);
+        let result = recorded.and(match recorder.hazards.deferred {
+            Some(message) => Err(Error::InvalidArgument(message)),
+            None => Ok(()),
+        });
         let keeps = recorder.keeps;
         // SAFETY: the list is open and must be closed whether or not recording succeeded.
         let closed = check("ID3D12GraphicsCommandList::Close", unsafe {
@@ -258,10 +263,31 @@ impl Drop for CommandBuffer {
     }
 }
 
+/// Buffer hazards seen so far in one recording, by buffer identity (the address of its shared
+/// state). The rules match the Vulkan recorder; see `docs/decisions.md`.
+#[derive(Default)]
+struct Hazards {
+    /// Buffers bound by the most recent descriptor set.
+    bound: Vec<usize>,
+    /// Buffers a dispatch may have written, and no ComputeToTransfer barrier has ordered yet.
+    shader_writes: Vec<usize>,
+    /// Buffers a copy wrote, and no TransferToCompute barrier has ordered yet.
+    copy_writes: Vec<usize>,
+    /// The first hazard a dispatch found. `record` returns it as an error.
+    deferred: Option<&'static str>,
+}
+
+fn mark(list: &mut Vec<usize>, id: usize) {
+    if !list.contains(&id) {
+        list.push(id);
+    }
+}
+
 /// Records commands into an open command list. Only valid inside [`CommandBuffer::record`].
 pub struct Recorder<'a> {
     list: Ptr,
     keeps: Vec<Keep>,
+    hazards: Hazards,
     _device: core::marker::PhantomData<&'a DeviceInner>,
 }
 
@@ -294,6 +320,14 @@ impl Recorder<'_> {
                 "descriptor set belongs to a different pipeline",
             ));
         }
+        self.hazards.bound = set
+            .entries
+            .iter()
+            .filter_map(|entry| match entry {
+                EntryView::Buffer { buffer, .. } => Some(Arc::as_ptr(buffer) as usize),
+                EntryView::Image { .. } | EntryView::Sampler { .. } => None,
+            })
+            .collect();
         // Tables refer to the set's heaps, so the heaps must be current before any entry is bound.
         if !set.heaps.is_empty() {
             let raw: Vec<Ptr> = set.heaps.iter().map(|h| h.heap.as_ptr()).collect();
@@ -348,7 +382,19 @@ impl Recorder<'_> {
     }
 
     /// Dispatches `x * y * z` thread groups.
+    ///
+    /// If a buffer this dispatch uses was written by a copy with no TransferToCompute barrier
+    /// between them, [`CommandBuffer::record`] returns `InvalidArgument`.
     pub fn dispatch(&mut self, x: u32, y: u32, z: u32) {
+        let bound = self.hazards.bound.clone();
+        for id in bound {
+            if self.hazards.copy_writes.contains(&id) && self.hazards.deferred.is_none() {
+                self.hazards.deferred = Some(
+                    "dispatch reads a buffer that a copy wrote, with no TransferToCompute barrier between them",
+                );
+            }
+            mark(&mut self.hazards.shader_writes, id);
+        }
         // SAFETY: the list is recording. Index 14 is Dispatch.
         unsafe {
             let f: unsafe extern "system" fn(Ptr, u32, u32, u32) =
@@ -379,6 +425,17 @@ impl Recorder<'_> {
         if Arc::ptr_eq(&src.res, &dst.res) {
             return Err(Error::InvalidArgument(
                 "source and destination must be different buffers",
+            ));
+        }
+        let (src_id, dst_id) = (
+            Arc::as_ptr(&src.res) as usize,
+            Arc::as_ptr(&dst.res) as usize,
+        );
+        if self.hazards.shader_writes.contains(&src_id)
+            || self.hazards.shader_writes.contains(&dst_id)
+        {
+            return Err(Error::InvalidArgument(
+                "copy uses a buffer that a dispatch wrote, with no ComputeToTransfer barrier between them",
             ));
         }
         // SAFETY: both resources are live (held by the arguments and recorded in `keeps`),
@@ -419,6 +476,7 @@ impl Recorder<'_> {
         }
         self.keeps.push(Keep::Buffer(src.res.clone()));
         self.keeps.push(Keep::Buffer(dst.res.clone()));
+        mark(&mut self.hazards.copy_writes, dst_id);
         Ok(())
     }
 
@@ -539,7 +597,15 @@ impl Recorder<'_> {
     }
 
     /// Orders earlier GPU writes before later GPU accesses.
-    pub fn barrier(&mut self, _kind: Barrier) {
+    ///
+    /// As on Vulkan, the barrier clears the hazards it orders: `ComputeToTransfer` clears shader
+    /// writes, and `TransferToCompute` clears copy writes.
+    pub fn barrier(&mut self, kind: Barrier) {
+        match kind {
+            Barrier::ComputeToTransfer => self.hazards.shader_writes.clear(),
+            Barrier::TransferToCompute => self.hazards.copy_writes.clear(),
+            Barrier::ComputeToCompute | Barrier::TransferToHost | Barrier::ComputeToHost => {}
+        }
         // SAFETY: the list is recording.
         unsafe { uav_barrier(self.list) };
     }

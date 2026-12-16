@@ -51,9 +51,11 @@ wrote needs a `TransferToCompute` barrier first. A copy that touches a buffer a 
 needs `ComputeToTransfer` first. Otherwise `record` fails with `InvalidArgument`. The barrier
 kinds clear only the hazards they order.
 
-Not covered: images, copy-to-copy ordering (no barrier kind expresses it), and
-dispatch-to-dispatch ordering (a dispatch cannot return an error). DX12 and Metal have no
-checker yet.
+The DX12 recorder applies the same rules, with buffers identified by their shared state.
+
+Not covered on either backend: images, copy-to-copy ordering (no barrier kind expresses it), and
+dispatch-to-dispatch ordering (a dispatch cannot return an error). Metal needs no checker here:
+its runtime tracks hazards between encoders on tracked resources, as the Metal README says.
 
 ## Fences that were never submitted (review finding)
 

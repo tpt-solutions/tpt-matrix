@@ -188,7 +188,7 @@ Status after the second pass. "Verified" means run on the local RTX 3050 (Vulkan
 - [x] GPU tests honour `TPT_MATRIX_REQUIRE_GPU` on Vulkan and DX12, and CI sets it on the Lavapipe, DX12 and Metal jobs. Verified with the variable unset. The failing path (variable set, no device) is not exercised, because this machine has a GPU.
 - [x] DX12 test helpers report instance and adapter errors instead of swallowing them with `.ok()?`.
 - [x] `Recorder::copy_buffer` rejects `src == dst`. Two existing tests copied a buffer onto itself, so they were relying on undefined behaviour. They now use two buffers.
-- [x] Vulkan recorder checks buffer hazards: a shader reading a buffer a copy wrote, or a copy touching a buffer a shader wrote, with no barrier between them, fails `record`. Covered by `tests/hazards.rs`. Not covered: images, copy-to-copy ordering, dispatch-to-dispatch ordering (see the DX12 and Metal item below).
+- [x] Vulkan and DX12 recorders check buffer hazards: a shader reading a buffer a copy wrote, or a copy touching a buffer a shader wrote, with no barrier between them, fails `record`. Covered by `tests/hazards.rs` and a DX12 test. Not covered: images, copy-to-copy ordering, dispatch-to-dispatch ordering.
 - [x] `Fence::wait` on a never-submitted fence returns `InvalidArgument` on Vulkan, DX12 and Metal.
 
 ### Docs and checkboxes that contradicted the code
@@ -219,7 +219,7 @@ These need API decisions before the freeze, so none is started.
 
 - [x] `cargo xtask check` runs the local gate: format, clippy, tests, the facade feature builds for the current OS, the CI guard scripts, and `cargo deny`. Verified end to end.
 - [x] `cargo xtask examples` runs the examples that work on the current machine.
-- [ ] Hazard checker for DX12 and Metal recorders. Not started.
+- [x] Hazard checker for DX12. Same rules as Vulkan, covered by a DX12 test (verified on the RTX 3050). Metal needs none: its runtime tracks hazards between encoders (see `docs/decisions.md`).
 
 ### Ideas
 
