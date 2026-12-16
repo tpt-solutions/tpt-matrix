@@ -15,6 +15,15 @@ use tpt_matrix_conformance::{run_suite, Backend, N};
 use tpt_matrix_core::{Error, Result};
 use tpt_matrix_device::{Device, Instance, StorageBuffer, UniformBuffer};
 
+/// Skips with a message, or fails when `TPT_MATRIX_REQUIRE_GPU` is set, so CI cannot pass
+/// with zero GPU tests run.
+fn skip_or_require(reason: &str) {
+    if std::env::var_os("TPT_MATRIX_REQUIRE_GPU").is_some() {
+        panic!("no GPU, and TPT_MATRIX_REQUIRE_GPU is set: {reason}");
+    }
+    eprintln!("SKIP: {reason}");
+}
+
 const TIMEOUT: Duration = Duration::from_secs(20);
 
 struct Vulkan {
@@ -130,7 +139,7 @@ fn vulkan_conforms_to_the_shared_suite() {
     let instance = match Instance::new("conformance") {
         Ok(instance) => instance,
         Err(Error::LibraryUnavailable { tried }) => {
-            eprintln!("SKIP: no Vulkan loader among {tried:?}");
+            skip_or_require(&format!("no Vulkan loader among {tried:?}"));
             return;
         }
         Err(e) => panic!("instance creation failed: {e}"),

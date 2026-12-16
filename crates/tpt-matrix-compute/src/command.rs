@@ -42,6 +42,7 @@ pub(crate) struct PoolInner {
 // SAFETY: a pool is used to allocate and to free its buffers, and each buffer is
 // used by one thread at a time (`&mut CommandBuffer`). Destruction runs once.
 unsafe impl Send for PoolInner {}
+// SAFETY: the same invariant as the `Send` impl above.
 unsafe impl Sync for PoolInner {}
 
 impl Drop for PoolInner {
@@ -159,8 +160,13 @@ impl CommandBuffer {
             ctx: &self.pool.ctx,
             cmd: self.handle,
             keep: &mut self.keep,
+            hazards: Hazards::default(),
         };
-        let outcome = f(&mut rec);
+        let recorded = f(&mut rec);
+        let outcome = recorded.and(match rec.hazards.deferred {
+            Some(message) => Err(Error::InvalidArgument(message)),
+            None => Ok(()),
+        });
         // SAFETY: the buffer is in the recording state begun above.
         let ended = check("vkEndCommandBuffer", unsafe {
             (cmds.vkEndCommandBuffer)(self.handle)
@@ -192,11 +198,34 @@ impl Drop for CommandBuffer {
     }
 }
 
+/// Buffer hazards seen so far in one recording, by raw buffer handle.
+///
+/// Only buffers are tracked. Images are not. Dispatch-to-dispatch ordering is not tracked either,
+/// because a dispatch cannot return an error. See [`Recorder::barrier`].
+#[derive(Default)]
+struct Hazards {
+    /// Buffers bound by the most recent descriptor set, which the next dispatch uses.
+    bound: Vec<u64>,
+    /// Buffers a dispatch may have written, and no compute-to-transfer barrier has ordered yet.
+    shader_writes: Vec<u64>,
+    /// Buffers a copy wrote, and no transfer-to-compute barrier has ordered yet.
+    copy_writes: Vec<u64>,
+    /// The first hazard a dispatch found. `record` returns it as an error.
+    deferred: Option<&'static str>,
+}
+
+fn mark(list: &mut Vec<u64>, id: u64) {
+    if !list.contains(&id) {
+        list.push(id);
+    }
+}
+
 /// Records commands into a [`CommandBuffer`]. Only valid inside [`CommandBuffer::record`].
 pub struct Recorder<'a> {
     ctx: &'a Context,
     cmd: VkCommandBuffer,
     keep: &'a mut Vec<Keep>,
+    hazards: Hazards,
 }
 
 impl Recorder<'_> {
@@ -227,6 +256,16 @@ impl Recorder<'_> {
                 "descriptor set was not allocated for this pipeline",
             ));
         }
+        self.hazards.bound = set
+            .inner
+            .held
+            .iter()
+            .filter_map(|held| match held {
+                Held::Storage(b) => Some(b.raw_handle().0),
+                Held::Uniform(b) => Some(b.raw_handle().0),
+                Held::Image(_) | Held::Sampler(_) => None,
+            })
+            .collect();
         let handle = set.inner.set;
         // SAFETY: `handle` and the pipeline layout are valid; one set at index 0.
         unsafe {
@@ -254,7 +293,19 @@ impl Recorder<'_> {
     }
 
     /// Launches `x * y * z` workgroups of the bound pipeline.
+    ///
+    /// If a buffer this dispatch uses was written by a copy with no transfer-to-compute barrier
+    /// between them, [`CommandBuffer::record`] returns `InvalidArgument`.
     pub fn dispatch(&mut self, x: u32, y: u32, z: u32) {
+        let bound = self.hazards.bound.clone();
+        for id in bound {
+            if self.hazards.copy_writes.contains(&id) && self.hazards.deferred.is_none() {
+                self.hazards.deferred = Some(
+                    "dispatch reads a buffer that a copy wrote, with no TransferToCompute barrier between them",
+                );
+            }
+            mark(&mut self.hazards.shader_writes, id);
+        }
         // SAFETY: `cmd` is recording. Validity of the bound state is the caller's responsibility, as in Vulkan.
         unsafe { (self.ctx.commands().vkCmdDispatch)(self.cmd, x, y, z) };
     }
@@ -269,6 +320,19 @@ impl Recorder<'_> {
         if size == 0 || size > src.size() || size > dst.size() {
             return Err(Error::InvalidArgument(
                 "copy size must be non-zero and fit both buffers",
+            ));
+        }
+        let (src_id, dst_id) = (src.raw_handle().0, dst.raw_handle().0);
+        if src_id == dst_id {
+            return Err(Error::InvalidArgument(
+                "copy_buffer needs two different buffers; Vulkan forbids overlapping regions in one buffer",
+            ));
+        }
+        if self.hazards.shader_writes.contains(&src_id)
+            || self.hazards.shader_writes.contains(&dst_id)
+        {
+            return Err(Error::InvalidArgument(
+                "copy uses a buffer that a dispatch wrote, with no ComputeToTransfer barrier between them",
             ));
         }
         let region = VkBufferCopy {
@@ -288,6 +352,7 @@ impl Recorder<'_> {
         };
         self.keep.push(Keep::Gpu(src.gpu_use()));
         self.keep.push(Keep::Gpu(dst.gpu_use()));
+        mark(&mut self.hazards.copy_writes, dst_id);
         Ok(())
     }
 
@@ -385,7 +450,17 @@ impl Recorder<'_> {
     }
 
     /// Records a global memory barrier for the given ordering.
+    ///
+    /// The barrier also clears the hazards it orders: `ComputeToTransfer` clears the shader writes
+    /// that copies may now read, and `TransferToCompute` clears the copy writes that shaders may
+    /// now read. `ComputeToCompute` does not clear shader writes, because a later copy still needs
+    /// `ComputeToTransfer`.
     pub fn barrier(&mut self, kind: Barrier) {
+        match kind {
+            Barrier::ComputeToTransfer => self.hazards.shader_writes.clear(),
+            Barrier::TransferToCompute => self.hazards.copy_writes.clear(),
+            Barrier::ComputeToCompute | Barrier::TransferToHost | Barrier::ComputeToHost => {}
+        }
         let (src_stage, src_access, dst_stage, dst_access) = kind.masks();
         let barrier = VkMemoryBarrier {
             sType: VK_STRUCTURE_TYPE_MEMORY_BARRIER,

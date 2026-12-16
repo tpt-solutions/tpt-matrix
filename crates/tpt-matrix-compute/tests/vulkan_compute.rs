@@ -18,6 +18,15 @@ use tpt_matrix_device::{
     Device, ImageFormat, ImageLayout, Instance, StorageBuffer, StorageImage, UniformBuffer,
 };
 
+/// Skips with a message, or fails when `TPT_MATRIX_REQUIRE_GPU` is set, so CI cannot pass
+/// with zero GPU tests run.
+fn skip_or_require(reason: &str) {
+    if std::env::var_os("TPT_MATRIX_REQUIRE_GPU").is_some() {
+        panic!("no GPU, and TPT_MATRIX_REQUIRE_GPU is set: {reason}");
+    }
+    eprintln!("SKIP: {reason}");
+}
+
 const N: usize = 1024;
 const TIMEOUT: Duration = Duration::from_secs(20);
 const ADD_BINDINGS: [BindingKind; 3] = [BindingKind::StorageBuffer; 3];
@@ -26,7 +35,7 @@ fn device() -> Option<Device> {
     let instance = match Instance::new("tpt-matrix tests") {
         Ok(instance) => instance,
         Err(Error::LibraryUnavailable { tried }) => {
-            eprintln!("SKIP: no Vulkan loader among {:?}", tried);
+            skip_or_require(&format!("no Vulkan loader among {tried:?}"));
             return None;
         }
         Err(e) => panic!("instance creation failed: {e}"),
@@ -310,8 +319,9 @@ fn semaphore_misuse_is_rejected_before_the_driver() {
     let pool = CommandPool::new(&device).expect("pool");
     let sem = Semaphore::new(&device).expect("semaphore");
     let buf = StorageBuffer::new(&device, 64).expect("buf");
+    let buf2 = StorageBuffer::new(&device, 64).expect("buf2");
     let mut cb = pool.allocate().expect("cb");
-    cb.record(|r| r.copy_buffer(&buf, &buf, 64))
+    cb.record(|r| r.copy_buffer(&buf, &buf2, 64))
         .expect("record");
 
     // Waiting on a semaphore nothing signaled.
@@ -328,10 +338,11 @@ fn fence_can_be_reset_and_reused() {
     let Some(device) = device() else { return };
     let pool = CommandPool::new(&device).expect("pool");
     let buf = StorageBuffer::new(&device, 256).expect("buf");
+    let buf2 = StorageBuffer::new(&device, 256).expect("buf2");
     let mut cb = pool.allocate().expect("cb");
     let fence = Fence::new(&device).expect("fence");
     for round in 0..3u8 {
-        cb.record(|r| r.copy_buffer(&buf, &buf, 256))
+        cb.record(|r| r.copy_buffer(&buf, &buf2, 256))
             .expect("record");
         submit(std::slice::from_mut(&mut cb), &fence).expect("submit");
         fence.wait(TIMEOUT).expect("wait");

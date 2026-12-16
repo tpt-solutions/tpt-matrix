@@ -43,12 +43,15 @@ pub(crate) struct FenceInner {
     handle: VkFence,
     /// True from submission until the fence is observed signaled.
     submitted: AtomicBool,
+    /// True once any submission succeeded with this fence.
+    ever_submitted: AtomicBool,
     keep: Mutex<Vec<Keep>>,
 }
 
 // SAFETY: the fence handle is used with thread-safe Vulkan calls. `keep` is
 // guarded by a mutex, and `submitted` is atomic.
 unsafe impl Send for FenceInner {}
+// SAFETY: the same invariant as the `Send` impl above.
 unsafe impl Sync for FenceInner {}
 
 impl Fence {
@@ -70,13 +73,20 @@ impl Fence {
                 ctx,
                 handle,
                 submitted: AtomicBool::new(false),
+                ever_submitted: AtomicBool::new(false),
                 keep: Mutex::new(Vec::new()),
             }),
         })
     }
 
     /// Blocks until the submission completes or `timeout` elapses.
+    ///
+    /// Fails with `InvalidArgument` if nothing was ever submitted with this fence, because that
+    /// wait could never end in a completed submission.
     pub fn wait(&self, timeout: Duration) -> Result<()> {
+        if !self.inner.ever_submitted.load(Ordering::Acquire) {
+            return Err(Error::InvalidArgument("fence has never been submitted"));
+        }
         let nanos = u64::try_from(timeout.as_nanos()).unwrap_or(u64::MAX);
         self.inner.wait_nanos(nanos)
     }
@@ -239,6 +249,7 @@ pub fn submit_with(
         return Err(e);
     }
 
+    fence.inner.ever_submitted.store(true, Ordering::Release);
     let mut keep = fence.inner.keep.lock().unwrap_or_else(|p| p.into_inner());
     for sem in waits.iter().chain(signals.iter()) {
         keep.push(Keep::Object(Arc::new((*sem).clone())));
@@ -288,3 +299,12 @@ fn restore_semaphores(waits: &[&Semaphore], signals: &[&Semaphore]) {
         sem.inner.signaled.store(false, Ordering::Release);
     }
 }
+
+/// Compile-time check that the shared fence methods keep their signatures. Never called.
+/// Each backend's fence carries the same check, so drift fails the build of that backend.
+#[allow(dead_code)]
+type FenceWait = fn(&Fence, Duration) -> Result<()>;
+#[allow(dead_code)]
+type FenceSignaled = fn(&Fence) -> Result<bool>;
+#[allow(dead_code)]
+const _FENCE_SURFACE: (FenceWait, FenceSignaled) = (Fence::wait, Fence::is_signaled);
