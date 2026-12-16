@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Copyright (c) 2026 TPT Solutions
+
+[package]
+name = "compute-starter"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+publish = false
+
+[dependencies]
+# Inside this repository, a path dependency. Outside it, use the git form instead:
+# tpt-matrix = { git = "https://github.com/TPT-Solutions/tpt-matrix", branch = "master" }
+# Pin a tag once the repository has one.
+tpt-matrix = { path = "../../crates/tpt-matrix" }
+
+# This crate is its own workspace, so it stays out of the tpt-matrix workspace.
+[workspace]
