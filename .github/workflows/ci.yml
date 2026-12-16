@@ -54,8 +54,33 @@ jobs:
       - name: Every unsafe site has a SAFETY comment
         run: python3 tools/ci/check_safety_comments.py
 
+  miri:
+    # Pure-Rust parts only: the allocator logic and the core error types. The GPU code calls
+    # into native drivers, which Miri cannot run.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: miri
+      - name: Miri on the allocator
+        run: cargo miri test -p tpt-matrix-device --lib memory
+      - name: Miri on the core crate
+        run: cargo miri test -p tpt-matrix-core --lib
+
+  template-builds:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: The starter template builds (it needs a GPU to run)
+        run: cargo build --manifest-path templates/compute-starter/Cargo.toml
+
   test-vulkan-lavapipe:
     runs-on: ubuntu-latest
+    env:
+      # A missing Vulkan loader or adapter fails the job instead of skipping the tests.
+      TPT_MATRIX_REQUIRE_GPU: "1"
     steps:
       - uses: actions/checkout@v4
       - name: Install Lavapipe (software Vulkan)
@@ -74,6 +99,8 @@ jobs:
           fi
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --workspace --no-fail-fast
+      - name: Run the examples (they check their own results)
+        run: cargo xtask examples
 
   generated-ffi-is-reproducible:
     runs-on: ubuntu-latest
@@ -111,13 +138,24 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Metal tests (compile MSL at run time, dispatch add_arrays, check the result)
         run: cargo test -p tpt-matrix-metal --no-fail-fast
+      - name: Facade with the metal feature builds and its example runs
+        run: |
+          cargo check -p tpt-matrix --features metal --all-targets
+          cargo run -p tpt-matrix --features metal --example metal_add_arrays
 
   dx12-windows:
     runs-on: windows-latest
+    env:
+      # A missing D3D12 device fails the job instead of skipping the tests.
+      TPT_MATRIX_REQUIRE_GPU: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - name: Rebuild HLSL shaders and compare with committed DXIL (dxc from the Windows SDK)
         run: python tools/shaders/build_shaders.py --check --only hlsl
-      - name: DX12 tests (hardware or the Windows software adapter; tests skip if no device)
+      - name: DX12 tests (hardware or the Windows software adapter)
         run: cargo test -p tpt-matrix-dx12
+      - name: Facade with the dx12 feature builds and its example runs
+        run: |
+          cargo check -p tpt-matrix --features dx12 --all-targets
+          cargo run -p tpt-matrix --features dx12 --example dx12_add_arrays
