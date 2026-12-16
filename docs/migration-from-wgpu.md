@@ -149,6 +149,19 @@ buf.read_f32(&mut out)?;
 `submit` takes a slice, so one call can submit several recorded command buffers.
 Semaphores (`submit_with`) order submissions on the queue when you need that.
 
+## The same program, both ways
+
+The snippets above are excerpts. Two complete programs compute `c[i] = a[i] + b[i]` on the same
+1024 elements, and both check the result on the CPU:
+
+| | Program | Run with |
+|---|---|---|
+| wgpu 31 (Vulkan, WGSL) | [bench/startup/src/bin/wgpu_startup.rs](../bench/startup/src/bin/wgpu_startup.rs) | `cargo run --bin wgpu_startup` in `bench/startup` |
+| tpt-matrix (Vulkan, GLSL SPIR-V) | [crates/tpt-matrix/examples/add_arrays.rs](../crates/tpt-matrix/examples/add_arrays.rs) | `cargo run -p tpt-matrix --example add_arrays` |
+
+The wgpu program is part of the benchmark harness, which is outside the shipped workspace.
+See [benchmarks.md](benchmarks.md) for the startup numbers.
+
 ## What is not covered yet
 
 - Sampled images and textures. Only storage images are bound, so you cannot use
