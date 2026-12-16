@@ -15,8 +15,8 @@
 //! samplers are one-entry descriptor tables, and each descriptor set owns the shader-visible
 //! heaps for them.
 //!
-//! Limits: a buffer-to-image copy needs rows that are a multiple of 256 bytes. Semaphores
-//! are not implemented, and adapter enumeration is available through `Instance::adapters`.
+//! Limits: a buffer-to-image copy needs rows that are a multiple of 256 bytes. Adapter
+//! enumeration is available through `Instance::adapters`.
 //!
 //! Shaders are HLSL compiled offline to DXIL. See `docs/shader-authoring.md`.
 

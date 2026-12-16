@@ -285,7 +285,12 @@ fn oversized_allocation_fails_with_an_error() {
     let Some(device) = device() else { return };
     // 1 TiB is far beyond device memory. The driver must refuse it with an error, not crash.
     let result = StorageBuffer::new(&device, 1 << 40);
-    assert!(result.is_err(), "a 1 TiB buffer was created");
+    match result {
+        Err(Error::AllocationFailed { .. } | Error::OutOfDeviceMemory | Error::OutOfHostMemory) => {
+        }
+        Err(other) => panic!("expected an allocation error, got {other:?}"),
+        Ok(_) => panic!("a 1 TiB buffer was created"),
+    }
 }
 
 #[test]

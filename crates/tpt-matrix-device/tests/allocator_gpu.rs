@@ -94,7 +94,12 @@ fn oversized_allocation_fails_with_an_error_instead_of_crashing() {
     let Some(device) = device() else { return };
     // 1 TiB will not fit any real GPU. The driver should refuse, and we must map that to an error.
     let result = StorageBuffer::new(&device, 1u64 << 40);
-    assert!(result.is_err(), "a 1 TiB buffer must not be created");
+    match result {
+        Err(Error::AllocationFailed { .. } | Error::OutOfDeviceMemory | Error::OutOfHostMemory) => {
+        }
+        Err(other) => panic!("expected an allocation error, got {other:?}"),
+        Ok(_) => panic!("a 1 TiB buffer must not be created"),
+    }
     // The device must still work after a failed allocation.
     StorageBuffer::new(&device, 256).expect("small buffer after a failed large one");
 }
