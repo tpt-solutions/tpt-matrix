@@ -55,7 +55,7 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 - [x] Embed the SPIR-V with `include_bytes!`
 - [x] Create a ComputePipeline and pipeline layout
 - [x] Record and submit one dispatch; read results back
-- [x] Add integration test that runs on Lavapipe in CI
+- [ ] Add integration test that runs on Lavapipe in CI (the job now runs it with `TPT_MATRIX_REQUIRE_GPU`; not yet run on GitHub)
 
 **Phase exit:** the add-arrays shader runs end to end on Vulkan and the result is verified in CI. Zero build scripts confirmed.
 
@@ -87,7 +87,7 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 - [x] Add cargo features: `vulkan`, `metal`, `dx12`
 - [x] Define shader-blob loading convention (one blob per backend per shader)
 - [x] Build the facade crate `tpt-matrix` that re-exports the selected backend
-- [x] Verify the public API is identical across backends (compile-time check)
+- [x] Verify the public API is identical across backends (compile-time check). The types and the fence `wait`/`is_signaled` signatures are checked. The `reset` gap is accepted in `docs/decisions.md`
 - [x] Write API stability review and document the public surface
 
 **Phase exit:** the facade compiles with `vulkan` alone and with each optional feature (`dx12`, `metal`) added to it, and exposes one consistent API. `vulkan` is always required (see `docs/api-stability.md`).
@@ -176,6 +176,74 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 - [ ] Announce to TPT ecosystem projects
 
 **Phase exit:** v1.0.0 tagged, all phases above complete.
+
+---
+
+## Review findings (2026-12-16)
+
+Status after the second pass. "Verified" means run on the local RTX 3050 (Vulkan and DX12), type-checked for macOS, or run under Miri. CI changes are not verified until GitHub runs them.
+
+### Bugs and correctness
+
+- [x] GPU tests honour `TPT_MATRIX_REQUIRE_GPU` on Vulkan and DX12, and CI sets it on the Lavapipe, DX12 and Metal jobs. Verified with the variable unset. The failing path (variable set, no device) is not exercised, because this machine has a GPU.
+- [x] DX12 test helpers report instance and adapter errors instead of swallowing them with `.ok()?`.
+- [x] `Recorder::copy_buffer` rejects `src == dst`. Two existing tests copied a buffer onto itself, so they were relying on undefined behaviour. They now use two buffers.
+- [x] Vulkan recorder checks buffer hazards: a shader reading a buffer a copy wrote, or a copy touching a buffer a shader wrote, with no barrier between them, fails `record`. Covered by `tests/hazards.rs`. Not covered: images, copy-to-copy ordering, dispatch-to-dispatch ordering (see the DX12 and Metal item below).
+- [x] `Fence::wait` on a never-submitted fence returns `InvalidArgument` on Vulkan, DX12 and Metal.
+
+### Docs and checkboxes that contradicted the code
+
+- [x] Phase 3 API check: each backend's `Fence` now has a compile-time check of its `wait` and `is_signaled` signatures. Metal gained `is_signaled`. The `reset` gap (DX12 and Metal) stays, as accepted in `docs/decisions.md`.
+- [x] Facade `dx12` doc no longer says storage images and samplers are missing.
+- [x] `docs/api-stability.md` describes what is checked.
+- [ ] The Lavapipe job now runs the tests with `TPT_MATRIX_REQUIRE_GPU` and runs the examples, but it has not been run on GitHub. Phase 1 is unticked until it is green.
+- [ ] Phase 8 "examples run in CI": the Lavapipe, DX12 and Metal jobs now run them. Unverified until GitHub runs them.
+
+### CI gaps
+
+- [x] Facade builds with `--features dx12` (Windows) and `--features metal` (macOS), with the examples.
+- [x] Miri job on the allocator and the core crate. Verified locally. The shader tests are not in the job: their random-input loops are too slow under Miri.
+- [x] Clippy `undocumented_unsafe_blocks` is enabled across the workspace. The generated Vulkan FFI module is exempt. The script stays in place.
+- [ ] `cargo semver-checks` job. Deferred: the facade is `publish = false`, and there is no published baseline to compare against. Add it before the 1.0 freeze.
+
+### Missing features
+
+These need API decisions before the freeze, so none is started.
+
+- [ ] Device-only memory with a staging upload helper. Decide the API shape and which backends get it.
+- [ ] Push constants. Decide the size limit and the per-backend mapping.
+- [ ] GPU timestamp queries. Metal counter sampling does not behave like the Vulkan and DX12 timestamps, so the semantics need a decision first.
+- [ ] `Recorder::bind_buffer`, buffer offsets in `copy_buffer`, and indirect dispatch.
+
+### Usability and automation
+
+- [x] `cargo xtask check` runs the local gate: format, clippy, tests, the facade feature builds for the current OS, the CI guard scripts, and `cargo deny`. Verified end to end.
+- [x] `cargo xtask examples` runs the examples that work on the current machine.
+- [ ] Hazard checker for DX12 and Metal recorders. Not started.
+
+### Ideas
+
+- [x] `doctor` example: platform, Vulkan adapters, and whether `glslc` and `dxc` run. It does not report memory heaps, because the public API does not expose them.
+- [x] Decision: the conformance `Reference` backend is documented as suite-only, not as a GPU-less fallback. It computes three fixed operations, so calling it a fallback would mislead.
+- [ ] Cross-backend diff tool. Not started.
+- [ ] Dev-mode shader hot reload behind a feature flag. Not started.
+
+### Adoption: examples and templates
+
+- [x] README quick start: `doctor` and `add_arrays`, plus the DX12 and Metal commands.
+- [x] `templates/compute-starter`: a copyable starter with a kernel, committed SPIR-V, a library function, a test and a binary. Verified: it runs and its tests pass. It is a plain folder, not a `cargo generate` template.
+- [x] `dx12_add_arrays` and `metal_add_arrays` examples. Verified: DX12 on the RTX 3050. Metal type-checked for macOS only.
+- [ ] Side-by-side wgpu comparison. Snippets exist in `docs/migration-from-wgpu.md`, but they are not compiled against a pinned wgpu version.
+- [ ] Worked tpt-cv or tpt-physics integration example. Depends on the Phase 7 items in the sibling repos.
+- [ ] Tag-pinned git dependency. The template has the git form, with a comment. Pin a tag once the repository has one (an outward action, see Phase 9).
+
+### Not done in this pass, and why
+
+- Phase 0 "Create GitHub repo": `origin` already points at `tpt-solutions/tpt-matrix`. `gh` is not installed here, so existence is not verified.
+- Phase 4 (Metal Phase 2 tests, Metal allocator): needs a Mac, and the allocator decision is open.
+- Phase 7 (tpt-cv branch, tpt-math zero-copy, tpt-physics dispatch): work in sibling repositories, which needs approval first.
+- Phase 8 (final API review, device-loss tests, config-loader fuzzing): the review is a decision for the maintainer. Device loss cannot be triggered deterministically. There is no config loader to fuzz.
+- Phase 9 (freeze, license check in the release tag, tag, announce, crates.io): irreversible or outward. Needs approval.
 
 ---
 

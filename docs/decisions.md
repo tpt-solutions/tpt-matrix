@@ -44,6 +44,23 @@ toolchain, so this repo could not check its output on Windows or Linux; and the 
 is the one CI tests on macOS. The trade-off: MSL errors surface when a pipeline is created,
 not at build time.
 
+## Buffer hazards on Vulkan (review finding)
+
+The Vulkan recorder tracks buffers within one recording. A shader that reads a buffer a copy
+wrote needs a `TransferToCompute` barrier first. A copy that touches a buffer a shader wrote
+needs `ComputeToTransfer` first. Otherwise `record` fails with `InvalidArgument`. The barrier
+kinds clear only the hazards they order.
+
+Not covered: images, copy-to-copy ordering (no barrier kind expresses it), and
+dispatch-to-dispatch ordering (a dispatch cannot return an error). DX12 and Metal have no
+checker yet.
+
+## Fences that were never submitted (review finding)
+
+`Fence::wait` on a fence that was never submitted fails with `InvalidArgument` on all three
+backends. Before, it returned `Ok` at once, which hid a missing submit. `is_signaled` on such a
+fence still returns true, as on Vulkan.
+
 ## DX12 fence reset (accepted)
 
 DX12 fences are timelines that count up with each submission, so reuse needs no reset call,

@@ -11,6 +11,27 @@ draw triangles, open windows, or present frames.
   with `include_bytes!`. (Exception: the Metal backend compiles its MSL kernels
   at run time, by decision; see `docs/decisions.md`.)
 
+## Quick start
+
+Check what the machine can run, then run the first GPU program:
+
+```sh
+cargo run -p tpt-matrix --example doctor        # platform, adapters, shader compilers
+cargo run -p tpt-matrix --example add_arrays    # a compute kernel, checked on the CPU
+```
+
+The same program on the other backends:
+
+```sh
+cargo run -p tpt-matrix --features dx12 --example dx12_add_arrays    # Windows
+cargo run -p tpt-matrix --features metal --example metal_add_arrays  # macOS
+```
+
+To start a project of your own, copy [templates/compute-starter](templates/compute-starter/):
+one kernel, its committed SPIR-V, a library function, a test, and a binary.
+
+The examples are in [crates/tpt-matrix/examples](crates/tpt-matrix/examples/).
+
 ## Status
 
 Pre-1.0 (`0.x`). Versioning moves to 1.0 only after the Phase 4 benchmarks
@@ -54,7 +75,11 @@ iOS and Android are post-1.0.
 ```sh
 cargo build --workspace
 cargo test --workspace
+cargo xtask check    # the full local gate: format, clippy, tests, feature builds, guards, deny
 ```
+
+`cargo xtask` is an alias for the developer commands in [xtask/](xtask/). Run
+`cargo xtask examples` to run every example that works on this machine.
 
 Running the GPU tests needs a Vulkan 1.2 driver. On Linux without a GPU, install
 Lavapipe (`mesa-vulkan-drivers`) and set `VK_ICD_FILENAMES` to its ICD file.

@@ -53,6 +53,10 @@ fn conforms() {
 
 The Vulkan, DX12 and Metal backends each have a `tests/conformance.rs` that does this.
 
+The `Reference` backend in `src/lib.rs` computes the same three operations on the CPU. It exists to
+check the suite itself. It is not a fallback for running kernels: it knows only these three fixed
+operations, and it does not run your shaders.
+
 ## Requirements
 
 - Rust 1.75 or newer. No dependencies.

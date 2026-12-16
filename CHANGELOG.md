@@ -7,6 +7,15 @@ All notable changes are recorded here. The format follows
 
 ### Added
 
+- `cargo xtask check` and `cargo xtask examples`: the local gate and example runner.
+- Examples `dx12_add_arrays` (feature `dx12`), `metal_add_arrays` (feature `metal`), and
+  `doctor`, which reports platform, adapters, and shader compilers.
+- `templates/compute-starter`: a starter crate with a kernel, a library function, a test, and a binary.
+- Metal `Fence::is_signaled`, matching the Vulkan and DX12 fences.
+- CI: Miri on the allocator and core crate, the template build, examples run on Lavapipe,
+  DX12 and Metal, and facade builds with the `dx12` and `metal` features.
+
+
 - Compute-only Vulkan 1.2 backend, selected with the `vulkan` feature (default).
 - Runtime loader: `vulkan-1.dll` on Windows, `libvulkan.so.1` on Linux, and
   `libvulkan.1.dylib` or MoltenVK on macOS. No build-time link, no build script.
@@ -44,6 +53,16 @@ All notable changes are recorded here. The format follows
 
 ### Changed
 
+- GPU tests honour `TPT_MATRIX_REQUIRE_GPU` on every backend. Set it in CI and a missing
+  loader or device fails the test, instead of passing with nothing run.
+- `Fence::wait` on a fence that was never submitted returns `InvalidArgument` on all three
+  backends. It used to return `Ok` at once.
+- The Vulkan recorder checks buffer hazards: a shader reading a buffer that a copy wrote, or a
+  copy touching a buffer a shader wrote, with no barrier between them, fails `record`.
+- `Recorder::copy_buffer` rejects copying a buffer onto itself.
+- The facade's `dx12` documentation no longer says storage images and samplers are missing.
+- Enabled the `clippy::undocumented_unsafe_blocks` lint across the workspace, and fixed the sites
+  it found. The generated Vulkan FFI module is exempt.
 - The `vulkan` feature is always required. The top-level names are Vulkan types, and
   `dx12` and `metal` are optional additions. The facade's `compile_error!` says so.
 - The public enums that callers match on are `#[non_exhaustive]`: `Resource`,

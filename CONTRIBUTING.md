@@ -14,6 +14,12 @@ Open an issue and include:
 
 For security problems, follow [SECURITY.md](SECURITY.md) instead of opening a public issue.
 
+## Running the checks locally
+
+`cargo xtask check` runs the same gate as CI: format, clippy with warnings as errors, the
+workspace tests, the facade feature builds for your OS, the CI guard scripts, and
+`cargo deny` when it is installed. It stops at the first failing step and names it.
+
 ## Suggested code
 
 If you attach code or a patch to an issue, you agree to license it under the

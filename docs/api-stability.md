@@ -45,8 +45,10 @@ on `Error` needs a `_` arm.
 Each backend supplies the types listed in `Backend`. The facade re-exports the
 types of the selected backend, and a compile-time check in
 `crates/tpt-matrix/src/lib.rs` fails the build if the selected backend does not
-supply them. With only the Vulkan backend, that check guards against drift. When
-Metal and DX12 are added, the same check must pass for each one.
+supply them. The `Backend` check covers types only, so each backend's `Fence` also
+carries a compile-time check of its method signatures (`_FENCE_SURFACE`). It covers
+`wait` and `is_signaled`, which all three backends provide. `reset` exists only on
+Vulkan, as recorded in `docs/decisions.md`.
 
 Backend features are additive: enabling `metal` or `dx12` must not remove anything from
 `vulkan`. `vulkan` is always required, because the top-level names are Vulkan. The
