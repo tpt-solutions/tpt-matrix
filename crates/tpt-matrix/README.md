@@ -12,7 +12,8 @@ crates.
 - **Direct3D 12** on Windows (`dx12` feature). Exposed as `tpt_matrix::dx12`.
 - **Metal** on macOS (`metal` feature). Exposed as `tpt_matrix::metal`.
 - **No build script, no runtime shader compiler.** Shaders are compiled offline
-  and embedded with `include_bytes!`. Vulkan and DX12 libraries are loaded at
+  and embedded with `include_bytes!`, except Metal's MSL, which is compiled at run time by
+  decision (see `docs/decisions.md`). Vulkan and DX12 libraries are loaded at
   run time, so the build does not link against them.
 - **Pure MIT OR Apache-2.0 dependency chain**, checked by `cargo deny`. The
   facade has no third-party dependencies.
@@ -163,7 +164,8 @@ out-of-memory to their own variants.
 ## Non-goals
 
 Rasterization, render passes, windowing, swapchains, WGSL, and runtime shader
-compilation are out of scope. For windows and presentation, use another crate
+compilation are out of scope. The Metal backend's run-time MSL compile is the one exception
+(see `docs/decisions.md`). For windows and presentation, use another crate
 alongside this one.
 
 ## Crates in this workspace

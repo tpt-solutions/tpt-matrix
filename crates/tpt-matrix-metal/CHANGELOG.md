@@ -38,7 +38,8 @@ not yet published; the workspace changelog is [../../CHANGELOG.md](../../CHANGEL
 
 ### Not yet
 
-- The offline `.metallib` build. The MSL is compiled at run time.
+- The offline `.metallib` build is not planned. The MSL is compiled at run time (see
+  `docs/decisions.md`).
 - Device-loss and out-of-memory mapping. Failed command buffers return `Error::Backend`.
 - Explicit barriers and image copies in the recorder. Metal tracks hazards between encoders.
 - Not yet run on Mac hardware since the latest changes. The `test-metal-macos` CI job is

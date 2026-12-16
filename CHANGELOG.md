@@ -52,10 +52,11 @@ All notable changes are recorded here. The format follows
 
 ### Not yet
 
-- Metal: the offline `.metallib` build (the kernel is compiled at run time), and mapping
+- Metal: mapping
   device loss and out-of-memory from Metal command buffer errors. They are reported as
   `Error::Backend` for now.
-- DX12: an explicit fence reset call. Fences are reusable without one.
+- DX12: no explicit fence reset call, by decision. Fences are reusable without one (see
+  `docs/decisions.md`).
 - Sampled images, render pipelines, and asynchronous compute queues.
 - Configuration-file loading, which does not exist yet, so it cannot be fuzzed.
 

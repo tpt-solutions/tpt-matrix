@@ -8,8 +8,8 @@ draw triangles, open windows, or present frames.
 - **Zero build scripts.** No `build.rs` anywhere. FFI bindings are generated
   offline and committed as plain Rust.
 - **No runtime shader compiler.** Shaders are compiled offline and embedded
-  with `include_bytes!`. (The Metal backend compiles its kernel sources at run
-  time until the offline `.metallib` build lands.)
+  with `include_bytes!`. (Exception: the Metal backend compiles its MSL kernels
+  at run time, by decision; see `docs/decisions.md`.)
 
 ## Status
 
@@ -33,7 +33,8 @@ iOS and Android are post-1.0.
 
 - Rasterization, render passes, depth or blend state, multisampling.
 - Windowing, surfaces, swapchains. Use `tpt-window` or an OS crate.
-- WGSL or any runtime shader compilation. Use offline GLSL, MSL or HLSL.
+- WGSL or any runtime shader compilation. Use offline GLSL or HLSL. Metal's MSL is the
+  exception (see `docs/decisions.md`).
 - Validation layers. Use the native driver's debugging tools during development.
 
 ## Crates

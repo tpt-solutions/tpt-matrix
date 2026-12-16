@@ -28,6 +28,6 @@ not yet published; the workspace changelog is [../../CHANGELOG.md](../../CHANGEL
 
 ### Not yet
 
-- Metal: the offline `.metallib` build, and device-loss mapping from command buffer errors.
-- DX12: an explicit fence reset call. Fences are reusable without one.
+- Metal: device-loss mapping from command buffer errors.
+- DX12: no explicit fence reset call, by decision. Fences are reusable without one.
 - Sampled images, render pipelines, and asynchronous compute queues.

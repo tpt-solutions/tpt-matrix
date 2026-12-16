@@ -23,11 +23,12 @@ use tpt_matrix::metal::{Device, StorageBuffer};
 | Buffers | Shared-storage `StorageBuffer` and `UniformBuffer`, with bounds-checked host reads and writes. |
 | Images | `StorageImage` in `R32Float`, `Rgba32Float` and `Rgba8Unorm`, with managed storage and CPU readback through a synchronize step. |
 | Samplers | `Sampler` from `SamplerDesc`. |
-| Shaders | MSL source compiled at run time with `new_library_from_source`. Shipped kernels: `ADD_ARRAYS_MSL`, `FILL_IMAGE_MSL`, `SCALE_UNIFORM_MSL`. |
+| Shaders | MSL source compiled at run time with `new_library_from_source`. Shipped kernels: `ADD_ARRAYS_MSL`, `FILL_IMAGE_MSL`, `SCALE_UNIFORM_MSL`. The offline
+`.metallib` build is not planned (see `docs/decisions.md`). |
 | Pipelines | `ComputePipeline` with declared `BindingKind`s, and `DescriptorSet` validated against them. |
 | Recording | `CommandPool`, `CommandBuffer`, `Recorder` with `bind_pipeline`, `bind_descriptor_set`, `dispatch` and `copy_buffer`. |
 | Submission | `submit` and `submit_with`, with `Fence::wait` and `Semaphore` (a shared event) for ordering. |
-| Not yet | The offline `.metallib` build. Command buffer errors map to `Error::Backend`, not to device-loss or out-of-memory variants. Recording copies into images, and an explicit barrier call, do not exist. Metal tracks hazards between encoders, so barriers are not needed in the same way. |
+| Not yet | Command buffer errors map to `Error::Backend`, not to device-loss or out-of-memory variants. Recording copies into images, and an explicit barrier call, do not exist. Metal tracks hazards between encoders, so barriers are not needed in the same way. |
 
 ## Generated bindings
 
