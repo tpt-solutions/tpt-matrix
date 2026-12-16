@@ -34,5 +34,18 @@ crates are rejected.
 ## Shaders
 
 Shaders are compiled offline (GLSL to SPIR-V with `glslc`; HLSL to DXIL with
-`dxc`; MSL to metallib with `xcrun metal`). Both sources and blobs are committed
-and embedded with `include_bytes!`. See `docs/shader-authoring.md`.
+`dxc`). Both sources and blobs are committed and embedded with `include_bytes!`. See
+`docs/shader-authoring.md`.
+
+**Metal is the exception (amended).** The Metal backend compiles its MSL kernels at run time
+with `newLibraryWithSource`. The offline `xcrun metal` build to `.metallib` is not planned,
+which amends the MSL rule in `todo.md`'s Decisions. Reasons: an offline build needs the macOS
+toolchain, so this repo could not check its output on Windows or Linux; and the run-time path
+is the one CI tests on macOS. The trade-off: MSL errors surface when a pipeline is created,
+not at build time.
+
+## DX12 fence reset (accepted)
+
+DX12 fences are timelines that count up with each submission, so reuse needs no reset call,
+and `Fence` has no `reset`. This is accepted, and it does not block the API freeze. Vulkan
+keeps `Fence::reset`, because `vkResetFences` is required there.

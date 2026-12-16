@@ -125,7 +125,8 @@ Binding rules (the same slot numbers as the Vulkan side):
   descriptor heap is used. Up to 32 bindings fit in the 64-DWORD root signature limit.
 - The entry point must be `main`. Compile with `-E main`.
 - `[numthreads(x, y, z)]` sets the workgroup size, as the GLSL `local_size` does.
-- Storage images and samplers are not implemented on this backend yet.
+- Storage images and samplers are one-entry descriptor tables, each set owning its own
+  shader-visible heaps. Their register numbers follow the same slot rule as the buffers.
 
 The DXIL blobs are deterministic for a given dxc version. The build writes
 `shaders/build-info.json` with the dxc version and a hash of each source. When the
@@ -134,12 +135,14 @@ Windows SDK can be newer than the one used locally), `--check` verifies that eac
 source compiles and still matches its recorded hash, and reports the difference.
 Rebuild the blobs and `build-info.json` with one dxc and commit them together.
 
-## Metal (planned, not implemented)
+## Metal (MSL, compiled at run time)
 
-- **MSL**: compile with `xcrun metal` to `.metallib`. Buffer and texture
-  indices match binding positions. Commit the `.metal` source and the
-  `.metallib` blob side by side.
+- **MSL**: the kernels are `.metal` sources in `crates/tpt-matrix-metal/shaders/`, embedded
+  with `include_str!` and compiled at run time with `newLibraryWithSource`. Buffer and texture
+  indices match binding positions.
+- **Not planned**: the offline `xcrun metal` build to `.metallib`. Run-time compilation is
+  the decision; see `docs/decisions.md`.
 
-Each backend loads its own blob. A shader has one blob per backend, so a
-backend change never edits another backend's blob. The shared conformance
+Each backend owns its own shader sources, so a backend change never edits another
+backend's shaders. The shared conformance
 suite (Phase 6) will check that all backends agree on the same inputs.

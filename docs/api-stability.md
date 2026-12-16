@@ -22,9 +22,9 @@ These are covered by SemVer once frozen:
 - `tpt_matrix::backend::Backend` (the trait; see below)
 
 Direct3D 12 (Windows, `dx12` feature): `tpt_matrix::dx12`. It is not yet part of the
-frozen surface. Its `Fence` has no `reset`, it has no semaphores, and it cannot create
-storage images or samplers. Those gaps must close before the Direct3D 12 types join
-the covered surface.
+frozen surface. Its `Fence` has no explicit `reset` call (fences are reusable without one).
+That gap is accepted by decision (`docs/decisions.md`), so it does not block the Direct3D 12
+types from joining the covered surface.
 
 Not covered:
 

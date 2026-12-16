@@ -10,7 +10,8 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 - [x] Backends for v1.0: **Vulkan, Metal, DX12**
 - [x] Platforms for v1.0: Windows (Vulkan + DX12), Linux (Vulkan), macOS (Metal). iOS and Android are post-1.0
 - [x] FFI: generated locally by an in-repo generator (not published), committed as pure `.rs`, libraries loaded at runtime (dlopen / LoadLibrary / Objective-C runtime). No `build.rs` anywhere
-- [x] Shaders: GLSL to SPIR-V, MSL to metallib, HLSL to DXIL (dxc), all offline. Sources and compiled blobs both committed. Embedded via `include_bytes!`
+- [x] Shaders: GLSL to SPIR-V and HLSL to DXIL (dxc), all offline. Sources and compiled blobs both committed. Embedded via `include_bytes!`
+  - **Amended:** MSL is compiled at run time (`newLibraryWithSource`), and the offline `.metallib` build is not planned. See `docs/decisions.md`.
 - [x] API: compile-time backend selection (cargo features) behind a `Backend` trait; concrete Device / Buffer / Pipeline types
 - [x] Resources in v1.0: StorageBuffer, UniformBuffer, storage images, samplers (compute use only)
 - [x] Release: GitHub only (TPT Solutions), git dependencies. No crates.io until after 1.0
@@ -97,10 +98,10 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 
 - [x] Generate Objective-C runtime FFI (`objc_msgSend` wrappers, class lookup) with no build step
 - [x] Generate Metal compute FFI: MTLDevice, MTLCommandQueue, MTLComputeCommandEncoder, MTLBuffer, MTLTexture, MTLSamplerState, MTLFence/MTLEvent
-- [ ] Write MSL compute shaders for the add-arrays test; compile to `.metallib` offline; commit source and blob
-- [ ] Port Phase 1 to Metal
-- [ ] Port Phase 2 allocator and command logic to Metal
-- [ ] Implement the Metal side of the `Backend` trait
+- [x] Write MSL compute shaders for the add-arrays test. Revised: committed as source and compiled at run time, not as an offline `.metallib` (see Decisions)
+- [x] Port Phase 1 to Metal (`add_arrays_matches_the_host` in `crates/tpt-matrix-metal/tests/metal_compute.rs`; runs in the macOS CI job)
+- [ ] Port Phase 2 allocator and command logic to Metal (command logic is ported. Metal has no sub-allocator, the same as DX12, so the allocator is not ported)
+- [x] Implement the Metal side of the `Backend` trait (the contract is type-checked for macOS; not run on a Mac)
 - [x] Add macOS CI runner with Metal tests (`test-metal-macos`, run 49363601787 passed)
 - [ ] Verify all Phase 2 tests pass on Metal
 
@@ -117,7 +118,7 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 - [x] Write HLSL compute shaders for the add-arrays test; compile to DXIL with dxc offline; commit source and blob
 - [x] Implement the DX12 side of the `Backend` trait (images, samplers, and semaphores included)
 - [x] Add Windows CI runner with DX12 tests (WARP or hardware)
-- [ ] Verify all Phase 2 tests pass on DX12 (buffer lifetime, oversized allocation, and access checks pass on hardware in `crates/tpt-matrix-dx12/tests/phase2_allocator.rs`; block reuse after fragmentation does not apply, because DX12 has no sub-allocator)
+- [x] Verify all Phase 2 tests pass on DX12 (run on an NVIDIA GeForce RTX 3050) (buffer lifetime, oversized allocation, and access checks pass on hardware in `crates/tpt-matrix-dx12/tests/phase2_allocator.rs`; block reuse after fragmentation does not apply, because DX12 has no sub-allocator)
 
 **Phase exit:** same test suite passes on Vulkan, Metal, and DX12.
 
@@ -156,7 +157,7 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 - [x] Audit all `unsafe` blocks; document safety invariants at each site
 - [x] Run Miri on the pure-Rust parts where possible
 - [ ] Add fuzzing for parsers and loaders (blob loading, config): blob loaders fuzzed in `fuzz/` (see `docs/fuzzing.md`); no config loader exists yet
-- [ ] Test device-lost and out-of-memory paths on each backend
+- [ ] Test device-lost and out-of-memory paths on each backend (the 1 TiB allocation tests now assert the error variant on Vulkan, DX12 and Metal. Device loss cannot be triggered deterministically, and Metal does not yet map command buffer errors to `DeviceLost`)
 - [x] Write rustdoc for every public item
 - [x] Write examples: add-arrays, image convolution, particle step
 - [x] Write migration guide from wgpu compute
