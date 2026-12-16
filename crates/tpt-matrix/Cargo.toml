@@ -34,3 +34,13 @@ tpt-matrix-metal = { path = "../tpt-matrix-metal", optional = true }
 
 [lints]
 workspace = true
+
+# Backend-specific examples. Each needs its feature, and the target OS for that backend.
+[[example]]
+name = "dx12_add_arrays"
+required-features = ["dx12"]
+
+[[example]]
+name = "metal_add_arrays"
+required-features = ["metal"]
+
