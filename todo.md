@@ -156,7 +156,7 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 
 - [x] Audit all `unsafe` blocks; document safety invariants at each site
 - [x] Run Miri on the pure-Rust parts where possible
-- [ ] Add fuzzing for parsers and loaders (blob loading, config): blob loaders fuzzed in `fuzz/` (see `docs/fuzzing.md`); no config loader exists yet
+- [ ] Add fuzzing for parsers and loaders (blob loading, config): blob loaders fuzzed in `fuzz/` (see `docs/fuzzing.md`); no config loader exists yet *Config loader part: not applicable, no config loader exists.*
 - [ ] Test device-lost and out-of-memory paths on each backend (the 1 TiB allocation tests now assert the error variant on Vulkan, DX12 and Metal. Device loss cannot be triggered deterministically, and Metal does not yet map command buffer errors to `DeviceLost`)
 - [x] Write rustdoc for every public item
 - [x] Write examples: add-arrays, image convolution, particle step
@@ -169,11 +169,11 @@ Source of truth: `spec.txt`. Where this file differs from the spec, this file wi
 
 ## Phase 9: 1.0 release
 
-- [ ] Freeze SemVer public API
+- [ ] Freeze SemVer public API *Held: see the checklist in `docs/api-review.md`.*
 - [x] Write CHANGELOG
-- [ ] Verify license files and deny.toml in the release tag
-- [ ] Tag v1.0.0 on GitHub
-- [ ] Announce to TPT ecosystem projects
+- [ ] Verify license files and deny.toml in the release tag *Held: see the checklist in `docs/api-review.md`.*
+- [ ] Tag v1.0.0 on GitHub *Held: see the checklist in `docs/api-review.md`.*
+- [ ] Announce to TPT ecosystem projects *Held: see the checklist in `docs/api-review.md`.*
 
 **Phase exit:** v1.0.0 tagged, all phases above complete.
 
