@@ -192,12 +192,17 @@ fn dispatch_without_a_pipeline_fails_at_submit() {
 }
 
 #[test]
-fn an_idle_fence_returns_immediately() {
+fn waiting_on_a_never_submitted_fence_is_an_error() {
     let Some(device) = device() else { return };
     let fence = Fence::new(&device).expect("fence");
-    fence
+    let err = fence
         .wait(Duration::from_millis(1))
-        .expect("nothing submitted");
+        .expect_err("nothing submitted");
+    assert!(matches!(err, Error::InvalidArgument(_)), "{err:?}");
+    assert!(
+        fence.is_signaled().expect("status"),
+        "an unsubmitted fence reads as signaled"
+    );
 }
 
 #[test]
